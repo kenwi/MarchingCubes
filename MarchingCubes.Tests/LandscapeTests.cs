@@ -52,6 +52,25 @@ public class LandscapeTests
     }
 
     [Fact]
+    public void NarrowBandKeepsAFractionalSurfaceOffTheGrid()
+    {
+        var volume = new DensityVolume();
+        const float surface = 40.35f;
+        for (int z = 0; z < 20; z++)
+        {
+            for (int y = 0; y < 50; y++)
+            {
+                sbyte value = (sbyte)Math.Clamp((surface - y) * DensityVolume.DensityPerVoxel, -128f, 127f);
+                for (int x = 0; x < 20; x++)
+                    volume.Set(x, y, z, value);
+            }
+        }
+
+        MeshData mesh = new MarchingCubesMesher().Polygonize(volume, 0, 32, 0, 1, 0f, SkirtMask.None);
+        Assert.InRange(MeanY(mesh), 40.2f, 40.5f);
+    }
+
+    [Fact]
     public void PlaneStaysOnTheSameIsoSurfaceAtBothStrides()
     {
         var volume = new DensityVolume();
@@ -121,14 +140,14 @@ public class LandscapeTests
     {
         var volume = new DensityVolume();
         var center = new Vector3(64f, 64f, 64f);
-        Brush.Apply(volume, SculptTool.Add, center, 3f, 1f, 1f, center, Vector3.UnitY);
+        Brush.Apply(volume, SculptTool.Add, center, 3f, 1f, 1f, 1f, center, Vector3.UnitY);
 
         Assert.True(volume.Get(64, 64, 64) > 0);
         Assert.Equal(0, volume.Get(64, 64, 70));
 
         var carved = new DensityVolume();
         carved.Set(64, 64, 64, 40);
-        Brush.Apply(carved, SculptTool.Subtract, center, 3f, 1f, 1f, center, Vector3.UnitY);
+        Brush.Apply(carved, SculptTool.Subtract, center, 3f, 1f, 1f, 1f, center, Vector3.UnitY);
         Assert.True(carved.Get(64, 64, 64) < 40);
         Assert.Equal(0, carved.Get(70, 64, 64));
 
@@ -141,6 +160,19 @@ public class LandscapeTests
 
         Assert.True(residency.IsDirty(near));
         Assert.False(residency.IsDirty(far));
+    }
+
+    [Fact]
+    public void HigherFalloffWeakensSamplesNearTheRim()
+    {
+        var hard = new DensityVolume();
+        var soft = new DensityVolume();
+        var center = new Vector3(20f, 20f, 20f);
+        Brush.Apply(hard, SculptTool.Add, center, 6f, 1f, 0f, 1f, center, Vector3.UnitY);
+        Brush.Apply(soft, SculptTool.Add, center, 6f, 1f, 1f, 1f, center, Vector3.UnitY);
+
+        Assert.Equal(hard.Get(20, 20, 20), soft.Get(20, 20, 20));
+        Assert.True(hard.Get(25, 20, 20) > soft.Get(25, 20, 20));
     }
 
     static float MeanY(MeshData mesh)

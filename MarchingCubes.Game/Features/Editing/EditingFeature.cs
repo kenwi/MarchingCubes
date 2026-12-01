@@ -10,6 +10,7 @@ public sealed class EditingFeature
     public SculptTool Tool { get; set; } = SculptTool.Add;
     public float Radius { get; set; } = 4f;
     public float Strength { get; set; } = 0.55f;
+    public float Falloff { get; set; } = 1f;
     bool _stroke;
 
     public bool HasHit { get; private set; }
@@ -66,6 +67,13 @@ public sealed class EditingFeature
         if (!_stroke || !HasHit)
             return null;
 
-        return Brush.Apply(volume, Tool, HitPoint, Radius, Strength, deltaTime, HitPoint, HitNormal);
+        return Brush.Apply(volume, Tool, HitPoint, Radius, Strength, Falloff, deltaTime, HitPoint, HitNormal);
+    }
+
+    public void DrawCursor()
+    {
+        if (!HasHit)
+            return;
+        BrushCursor.Draw(HitPoint, HitNormal, Radius, Strength, Falloff);
     }
 }

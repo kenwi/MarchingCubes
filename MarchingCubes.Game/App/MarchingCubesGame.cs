@@ -100,15 +100,7 @@ public sealed class MarchingCubesGame : GameBase
         Rlgl.SetClipPlanes(0.08f, 4000f);
         Raylib.BeginMode3D(_camera.View);
         _renderer.Draw(_octree);
-        if (_editing.HasHit)
-        {
-            Raylib.DrawSphereWires(
-                _editing.HitPoint,
-                _editing.Radius,
-                10,
-                10,
-                new Color(255, 220, 120, 255));
-        }
+        _editing.DrawCursor();
 
         Raylib.EndMode3D();
 

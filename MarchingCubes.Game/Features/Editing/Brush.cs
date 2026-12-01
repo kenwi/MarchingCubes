@@ -11,6 +11,7 @@ public static class Brush
         Vector3 center,
         float radius,
         float strength,
+        float falloff,
         float deltaTime,
         Vector3 planePoint,
         Vector3 planeNormal)
@@ -25,9 +26,9 @@ public static class Brush
         float radiusSq = radius * radius;
 
         if (tool == SculptTool.Smooth)
-            Smooth(volume, center, radiusSq, strength, dt, x0, y0, z0, x1, y1, z1);
+            Smooth(volume, center, radius, radiusSq, strength, falloff, dt, x0, y0, z0, x1, y1, z1);
         else
-            Stamp(volume, tool, center, radius, radiusSq, strength, dt, planePoint, planeNormal, x0, y0, z0, x1, y1, z1);
+            Stamp(volume, tool, center, radius, radiusSq, strength, falloff, dt, planePoint, planeNormal, x0, y0, z0, x1, y1, z1);
 
         return new SampleAabb(x0, y0, z0, x1, y1, z1);
     }
@@ -39,6 +40,7 @@ public static class Brush
         float radius,
         float radiusSq,
         float strength,
+        float falloff,
         float dt,
         Vector3 planePoint,
         Vector3 planeNormal,
@@ -57,13 +59,13 @@ public static class Brush
                     if (distSq > radiusSq)
                         continue;
 
-                    float falloff = Falloff(MathF.Sqrt(distSq), radius);
+                    float weight = Weight(MathF.Sqrt(distSq), radius, falloff);
                     float current = volume.Get(x, y, z);
                     float next = tool switch
                     {
-                        SculptTool.Add => current + falloff * strength * 48f * dt,
-                        SculptTool.Subtract => current - falloff * strength * 48f * dt,
-                        _ => Flatten(current, x, y, z, planePoint, planeNormal, falloff, strength, dt),
+                        SculptTool.Add => current + weight * strength * 48f * dt,
+                        SculptTool.Subtract => current - weight * strength * 48f * dt,
+                        _ => Flatten(current, x, y, z, planePoint, planeNormal, weight, strength, dt),
                     };
                     volume.Set(x, y, z, (sbyte)Math.Clamp(next, -128f, 127f));
                 }
@@ -85,8 +87,10 @@ public static class Brush
     static void Smooth(
         DensityVolume volume,
         Vector3 center,
+        float radius,
         float radiusSq,
         float strength,
+        float falloff,
         float dt,
         int x0, int y0, int z0, int x1, int y1, int z1)
     {
@@ -124,8 +128,8 @@ public static class Brush
                             + Sample(x, y - 1, z) + Sample(x, y + 1, z)
                             + Sample(x, y, z - 1) + Sample(x, y, z + 1)) / 6f;
                         float current = copy[Local(x, y, z, x0, y0, z0, width, height)];
-                        float falloff = Falloff(MathF.Sqrt(distSq), MathF.Sqrt(radiusSq));
-                        float amount = Math.Clamp(falloff * strength * dt * 6f, 0f, 1f);
+                        float weight = Weight(MathF.Sqrt(distSq), radius, falloff);
+                        float amount = Math.Clamp(weight * strength * dt * 6f, 0f, 1f);
                         float next = current + (average - current) * amount;
                         volume.Set(x, y, z, (sbyte)Math.Clamp(next, -128f, 127f));
                     }
@@ -148,11 +152,13 @@ public static class Brush
     static int Local(int x, int y, int z, int x0, int y0, int z0, int width, int height) =>
         (x - x0) + width * ((y - y0) + height * (z - z0));
 
-    static float Falloff(float distance, float radius)
+    public static float Weight(float distance, float radius, float falloff)
     {
-        if (radius <= 0.001f)
+        if (radius <= 0.001f || distance >= radius)
             return 0f;
-        float t = Math.Clamp(1f - distance / radius, 0f, 1f);
-        return t * t * (3f - 2f * t);
+        float t = 1f - distance / radius;
+        float soft = t * t * (3f - 2f * t);
+        float amount = Math.Clamp(falloff, 0f, 1f);
+        return 1f + (soft - 1f) * amount;
     }
 }

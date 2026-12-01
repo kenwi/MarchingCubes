@@ -21,7 +21,7 @@ public readonly record struct OctreeParams(
     public static OctreeParams Default => new(
         Enabled: true,
         MaxDepth: 4,
-        LodFactor: 1.5f,
+        LodFactor: 4f,
         SkirtDepth: 0.45f,
         DebugView: MeshDebugView.Solid);
 

@@ -11,6 +11,12 @@ public sealed class DensityVolume
     public const int Extent = 256;
     public const int Resolution = Extent + 1;
 
+    /// <summary>
+    /// Density change per voxel near the surface. Large enough that a fractional
+    /// height survives the sbyte quantizer, so marching cubes does not snap to the grid.
+    /// </summary>
+    public const float DensityPerVoxel = 18f;
+
     readonly sbyte[] _samples = new sbyte[Resolution * Resolution * Resolution];
 
     public sbyte Get(int x, int y, int z)
@@ -82,13 +88,18 @@ public sealed class DensityVolume
             {
                 float hills = PerlinNoise.Fbm(x * heightFreq, 0.25f, z * heightFreq, 4);
                 float surface = 108f + hills * 42f;
+                float warp = PerlinNoise.Fbm(x * caveFreq, 0.2f, z * caveFreq, 3);
                 for (int y = 0; y < Resolution; y++)
                 {
                     float caves = PerlinNoise.Fbm(x * caveFreq, y * caveFreq, z * caveFreq, 3);
-                    float density = (surface - y) * 0.55f + caves * 10f;
-                    if (y < surface - 8f && caves > 0.42f)
-                        density -= (caves - 0.42f) * 48f;
-                    Set(x, y, z, (sbyte)Math.Clamp(density, -128f, 127f));
+                    float signed = surface - y + warp * 5f + caves * 4f;
+                    if (y < surface - 14f)
+                    {
+                        float cave = MathF.Max(0f, caves - 0.45f);
+                        signed -= cave * cave * 90f;
+                    }
+
+                    Set(x, y, z, (sbyte)Math.Clamp(signed * DensityPerVoxel, -128f, 127f));
                 }
             }
         }

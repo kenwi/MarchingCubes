@@ -52,6 +52,9 @@ public sealed class ToolsPanel
         var strength = new Rectangle(panel.X + 14, radius.Y + 52, panel.Width - 28, 40);
         editing.Strength = UiWidgets.ApplySlider(strength, editing.Strength, 0.05f, 1f, 2, ref _slider, mouse, down);
 
+        var falloff = new Rectangle(panel.X + 14, strength.Y + 52, panel.Width - 28, 40);
+        editing.Falloff = UiWidgets.ApplySlider(falloff, editing.Falloff, 0f, 1f, 3, ref _slider, mouse, down);
+
         CapturesPointer = UiWidgets.Contains(panel, mouse) || _slider != 0;
     }
 
@@ -82,9 +85,13 @@ public sealed class ToolsPanel
             new Rectangle(panel.X + 14, y + 60, panel.Width - 28, 40),
             "Strength", editing.Strength, 0.05f, 1f,
             editing.Strength.ToString("0.00", CultureInfo.InvariantCulture));
+        UiWidgets.DrawSlider(
+            new Rectangle(panel.X + 14, y + 112, panel.Width - 28, 40),
+            "Falloff", editing.Falloff, 0f, 1f,
+            editing.Falloff.ToString("0.00", CultureInfo.InvariantCulture));
 
         string brush = editing.HasHit ? "Brush on surface" : "Brush missed";
-        Raylib.DrawText(brush, (int)panel.X + 14, (int)(y + 112), 16, UiWidgets.Muted);
+        Raylib.DrawText(brush, (int)panel.X + 14, (int)(y + 164), 16, UiWidgets.Muted);
     }
 
     static void PickTool(EditingFeature editing, SculptTool tool, float y, Vector2 mouse, bool pressed)
@@ -102,5 +109,5 @@ public sealed class ToolsPanel
     }
 
     static Rectangle ToggleRect() => new(Margin, Margin, 92, 28);
-    static Rectangle PanelRect() => new(Margin, Margin, Width, 292);
+    static Rectangle PanelRect() => new(Margin, Margin, Width, 400);
 }
