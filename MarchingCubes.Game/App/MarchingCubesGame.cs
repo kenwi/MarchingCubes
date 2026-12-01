@@ -101,7 +101,23 @@ public sealed class MarchingCubesGame : GameBase
         Raylib.BeginMode3D(_camera.View);
         _renderer.Draw(_octree);
         if (_editing.HasHit)
-            _renderer.DrawBrush(_octree, _editing.HitPoint, _editing.Radius, _editing.Strength, _editing.Falloff);
+        {
+            bool carve = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift);
+            if (Brush.IsInstant(_editing.Tool))
+                DrawStampWire(_editing.HitPoint, _editing.Radius, _editing.Tool, carve);
+            else
+            {
+                _renderer.DrawBrush(
+                    _octree,
+                    _editing.HitPoint,
+                    _editing.Radius,
+                    _editing.Strength,
+                    _editing.Falloff,
+                    0f,
+                    0f,
+                    false);
+            }
+        }
 
         Raylib.EndMode3D();
 
@@ -139,6 +155,26 @@ public sealed class MarchingCubesGame : GameBase
             _ => MeshDebugView.Solid,
         };
         _octree.Params = parms with { DebugView = next };
+    }
+
+    static void DrawStampWire(Vector3 center, float radius, SculptTool tool, bool carve)
+    {
+        var color = carve
+            ? new Color((byte)240, (byte)70, (byte)60, (byte)255)
+            : new Color((byte)255, (byte)210, (byte)90, (byte)255);
+        Rlgl.DisableDepthTest();
+        if (tool == SculptTool.Box)
+        {
+            float size = radius * 2f;
+            Raylib.DrawCubeWires(center, size, size, size, color);
+        }
+        else
+        {
+            Raylib.DrawSphereWires(center, radius, 16, 16, color);
+            Raylib.DrawSphereWires(center, radius * (1f + Brush.SphereBlend), 12, 12, new Color(color.R, color.G, color.B, (byte)90));
+        }
+
+        Rlgl.EnableDepthTest();
     }
 
     void DrawHud(int width, int height)

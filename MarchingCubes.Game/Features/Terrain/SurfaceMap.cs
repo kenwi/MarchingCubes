@@ -9,8 +9,8 @@ public sealed class SurfaceMap
     public const int Block = 16;
     public const int Blocks = DensityVolume.Extent / Block;
 
-    readonly sbyte[] _min = new sbyte[Blocks * Blocks * Blocks];
-    readonly sbyte[] _max = new sbyte[Blocks * Blocks * Blocks];
+    readonly float[] _min = new float[Blocks * Blocks * Blocks];
+    readonly float[] _max = new float[Blocks * Blocks * Blocks];
 
     public void Rebuild(DensityVolume volume) =>
         Rebuild(volume, 0, 0, 0, DensityVolume.Extent, DensityVolume.Extent, DensityVolume.Extent);
@@ -43,8 +43,8 @@ public sealed class SurfaceMap
         int lastY = (y + size) / Block - 1;
         int lastZ = (z + size) / Block - 1;
 
-        sbyte min = 127;
-        sbyte max = -128;
+        float min = 127f;
+        float max = -128f;
         for (int bz = firstZ; bz <= lastZ; bz++)
         {
             for (int by = firstY; by <= lastY; by++)
@@ -70,15 +70,15 @@ public sealed class SurfaceMap
         int y1 = Math.Min(DensityVolume.Extent, y0 + Block);
         int z1 = Math.Min(DensityVolume.Extent, z0 + Block);
 
-        sbyte min = 127;
-        sbyte max = -128;
+        float min = 127f;
+        float max = -128f;
         for (int z = z0; z <= z1; z++)
         {
             for (int y = y0; y <= y1; y++)
             {
                 for (int x = x0; x <= x1; x++)
                 {
-                    sbyte value = volume.Get(x, y, z);
+                    float value = volume.Get(x, y, z);
                     if (value < min) min = value;
                     if (value > max) max = value;
                 }

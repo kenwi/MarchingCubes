@@ -23,6 +23,8 @@ public sealed class EditingFeature
         if (Raylib.IsKeyPressed(KeyboardKey.Two)) Tool = SculptTool.Subtract;
         if (Raylib.IsKeyPressed(KeyboardKey.Three)) Tool = SculptTool.Smooth;
         if (Raylib.IsKeyPressed(KeyboardKey.Four)) Tool = SculptTool.Flatten;
+        if (Raylib.IsKeyPressed(KeyboardKey.Five)) Tool = SculptTool.Sphere;
+        if (Raylib.IsKeyPressed(KeyboardKey.Six)) Tool = SculptTool.Box;
 
         if (Raylib.IsKeyPressed(KeyboardKey.LeftBracket))
             Radius = Math.Clamp(Radius - 0.5f, 0.5f, 16f);
@@ -66,6 +68,14 @@ public sealed class EditingFeature
 
         if (!_stroke || !HasHit)
             return null;
+
+        if (Brush.IsInstant(Tool))
+        {
+            if (!pressed)
+                return null;
+            bool remove = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift);
+            return Brush.StampShape(volume, Tool, HitPoint, Radius, remove);
+        }
 
         return Brush.Apply(volume, Tool, HitPoint, Radius, Strength, Falloff, deltaTime, HitPoint, HitNormal);
     }

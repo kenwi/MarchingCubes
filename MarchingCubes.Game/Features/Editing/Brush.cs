@@ -33,6 +33,64 @@ public static class Brush
         return new SampleAabb(x0, y0, z0, x1, y1, z1);
     }
 
+    public const float SphereBlend = 0.35f;
+
+    public static bool IsInstant(SculptTool tool) => tool is SculptTool.Sphere or SculptTool.Box;
+
+    public static SampleAabb StampShape(DensityVolume volume, SculptTool tool, Vector3 center, float radius, bool remove)
+    {
+        float blend = tool == SculptTool.Sphere ? radius * SphereBlend : 0f;
+        float reach = radius + blend;
+        int x0 = Math.Clamp((int)MathF.Floor(center.X - reach), 0, DensityVolume.Extent);
+        int y0 = Math.Clamp((int)MathF.Floor(center.Y - reach), 0, DensityVolume.Extent);
+        int z0 = Math.Clamp((int)MathF.Floor(center.Z - reach), 0, DensityVolume.Extent);
+        int x1 = Math.Clamp((int)MathF.Ceiling(center.X + reach), 0, DensityVolume.Extent);
+        int y1 = Math.Clamp((int)MathF.Ceiling(center.Y + reach), 0, DensityVolume.Extent);
+        int z1 = Math.Clamp((int)MathF.Ceiling(center.Z + reach), 0, DensityVolume.Extent);
+
+        for (int z = z0; z <= z1; z++)
+        {
+            for (int y = y0; y <= y1; y++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    var point = new Vector3(x, y, z);
+                    float shape = tool == SculptTool.Box
+                        ? BoxSigned(point, center, radius)
+                        : radius - Vector3.Distance(point, center);
+                    if (shape < -blend)
+                        continue;
+
+                    float current = volume.Get(x, y, z) / DensityVolume.DensityPerVoxel;
+                    float next = remove
+                        ? SmoothMin(current, -shape, blend)
+                        : SmoothMax(current, shape, blend);
+                    volume.Set(x, y, z, Math.Clamp(next, -Band, Band) * DensityVolume.DensityPerVoxel);
+                }
+            }
+        }
+
+        return new SampleAabb(x0, y0, z0, x1, y1, z1);
+    }
+
+    static float BoxSigned(Vector3 point, Vector3 center, float half)
+    {
+        Vector3 q = Vector3.Abs(point - center) - new Vector3(half);
+        float outside = new Vector3(MathF.Max(q.X, 0f), MathF.Max(q.Y, 0f), MathF.Max(q.Z, 0f)).Length();
+        float inside = MathF.Min(MathF.Max(q.X, MathF.Max(q.Y, q.Z)), 0f);
+        return -(outside + inside);
+    }
+
+    static float SmoothMax(float a, float b, float k)
+    {
+        if (k <= 0.001f)
+            return MathF.Max(a, b);
+        float h = Math.Clamp(0.5f + 0.5f * (b - a) / k, 0f, 1f);
+        return a + (b - a) * h + k * h * (1f - h);
+    }
+
+    static float SmoothMin(float a, float b, float k) => -SmoothMax(-a, -b, k);
+
     static void Stamp(
         DensityVolume volume,
         SculptTool tool,
@@ -60,28 +118,30 @@ public static class Brush
                         continue;
 
                     float weight = Weight(MathF.Sqrt(distSq), radius, falloff);
-                    float current = volume.Get(x, y, z);
+                    float signed = volume.Get(x, y, z) / DensityVolume.DensityPerVoxel;
                     float next = tool switch
                     {
-                        SculptTool.Add => current + weight * strength * 48f * dt,
-                        SculptTool.Subtract => current - weight * strength * 48f * dt,
-                        _ => Flatten(current, x, y, z, planePoint, planeNormal, weight, strength, dt),
+                        SculptTool.Add => signed + weight * strength * 4f * dt,
+                        SculptTool.Subtract => signed - weight * strength * 4f * dt,
+                        _ => Flatten(signed, x, y, z, planePoint, planeNormal, weight, strength, dt),
                     };
-                    volume.Set(x, y, z, (sbyte)Math.Clamp(next, -128f, 127f));
+                    volume.Set(x, y, z, Math.Clamp(next, -Band, Band) * DensityVolume.DensityPerVoxel);
                 }
             }
         }
     }
 
+    const float Band = 120f / DensityVolume.DensityPerVoxel;
+
     static float Flatten(
-        float current, int x, int y, int z,
+        float signed, int x, int y, int z,
         Vector3 planePoint, Vector3 planeNormal,
-        float falloff, float strength, float dt)
+        float weight, float strength, float dt)
     {
-        float signed = Vector3.Dot(new Vector3(x, y, z) - planePoint, planeNormal);
-        float target = Math.Clamp(-signed * 18f, -128f, 127f);
-        float amount = Math.Clamp(falloff * strength * dt * 4f, 0f, 1f);
-        return current + (target - current) * amount;
+        float distance = Vector3.Dot(new Vector3(x, y, z) - planePoint, planeNormal);
+        float target = Math.Clamp(-distance, -Band, Band);
+        float amount = Math.Clamp(weight * strength * dt * 4f, 0f, 1f);
+        return signed + (target - signed) * amount;
     }
 
     static void Smooth(
@@ -98,7 +158,7 @@ public static class Brush
         int height = y1 - y0 + 1;
         int depth = z1 - z0 + 1;
         int count = width * height * depth;
-        int[] copy = System.Buffers.ArrayPool<int>.Shared.Rent(count);
+        float[] copy = System.Buffers.ArrayPool<float>.Shared.Rent(count);
         try
         {
             for (int z = z0; z <= z1; z++)
@@ -131,17 +191,17 @@ public static class Brush
                         float weight = Weight(MathF.Sqrt(distSq), radius, falloff);
                         float amount = Math.Clamp(weight * strength * dt * 6f, 0f, 1f);
                         float next = current + (average - current) * amount;
-                        volume.Set(x, y, z, (sbyte)Math.Clamp(next, -128f, 127f));
+                        volume.Set(x, y, z, Math.Clamp(next, -120f, 120f));
                     }
                 }
             }
         }
         finally
         {
-            System.Buffers.ArrayPool<int>.Shared.Return(copy);
+            System.Buffers.ArrayPool<float>.Shared.Return(copy);
         }
 
-        int Sample(int x, int y, int z)
+        float Sample(int x, int y, int z)
         {
             if (x < x0 || y < y0 || z < z0 || x > x1 || y > y1 || z > z1)
                 return volume.Get(x, y, z);

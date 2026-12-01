@@ -6,4 +6,6 @@ public enum SculptTool
     Subtract = 1,
     Smooth = 2,
     Flatten = 3,
+    Sphere = 4,
+    Box = 5,
 }

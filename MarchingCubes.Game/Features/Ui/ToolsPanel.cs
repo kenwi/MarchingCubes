@@ -45,6 +45,10 @@ public sealed class ToolsPanel
         y += 40;
         PickTool(editing, SculptTool.Flatten, y, mouse, pressed);
         y += 40;
+        PickTool(editing, SculptTool.Sphere, y, mouse, pressed);
+        y += 40;
+        PickTool(editing, SculptTool.Box, y, mouse, pressed);
+        y += 40;
 
         var radius = new Rectangle(panel.X + 14, y + 8, panel.Width - 28, 40);
         editing.Radius = UiWidgets.ApplySlider(radius, editing.Radius, 0.5f, 16f, 1, ref _slider, mouse, down);
@@ -76,6 +80,8 @@ public sealed class ToolsPanel
         DrawTool(editing, SculptTool.Subtract, "Subtract  2", ref y);
         DrawTool(editing, SculptTool.Smooth, "Smooth  3", ref y);
         DrawTool(editing, SculptTool.Flatten, "Flatten  4", ref y);
+        DrawTool(editing, SculptTool.Sphere, "Sphere  5", ref y);
+        DrawTool(editing, SculptTool.Box, "Box  6", ref y);
 
         UiWidgets.DrawSlider(
             new Rectangle(panel.X + 14, y + 8, panel.Width - 28, 40),
@@ -92,6 +98,8 @@ public sealed class ToolsPanel
 
         string brush = editing.HasHit ? "Brush on surface" : "Brush missed";
         Raylib.DrawText(brush, (int)panel.X + 14, (int)(y + 164), 16, UiWidgets.Muted);
+        if (Brush.IsInstant(editing.Tool))
+            Raylib.DrawText("Click adds   Shift carves", (int)panel.X + 14, (int)(y + 184), 16, UiWidgets.Text);
     }
 
     static void PickTool(EditingFeature editing, SculptTool tool, float y, Vector2 mouse, bool pressed)
@@ -109,5 +117,5 @@ public sealed class ToolsPanel
     }
 
     static Rectangle ToggleRect() => new(Margin, Margin, 92, 28);
-    static Rectangle PanelRect() => new(Margin, Margin, Width, 400);
+    static Rectangle PanelRect() => new(Margin, Margin, Width, 500);
 }

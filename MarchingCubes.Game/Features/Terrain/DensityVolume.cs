@@ -12,25 +12,27 @@ public sealed class DensityVolume
     public const int Resolution = Extent + 1;
 
     /// <summary>
-    /// Density change per voxel near the surface. Large enough that a fractional
-    /// height survives the sbyte quantizer, so marching cubes does not snap to the grid.
+    /// Density change per voxel near the surface. The stored field keeps a fraction
+    /// of that step so a brush stroke can move the surface smoothly.
     /// </summary>
     public const float DensityPerVoxel = 18f;
+    const float SampleScale = 32f;
 
-    readonly sbyte[] _samples = new sbyte[Resolution * Resolution * Resolution];
+    readonly short[] _samples = new short[Resolution * Resolution * Resolution];
 
-    public sbyte Get(int x, int y, int z)
+    public float Get(int x, int y, int z)
     {
         if ((uint)x > Extent || (uint)y > Extent || (uint)z > Extent)
-            return -128;
-        return _samples[Index(x, y, z)];
+            return -128f;
+        return _samples[Index(x, y, z)] / SampleScale;
     }
 
-    public void Set(int x, int y, int z, sbyte value)
+    public void Set(int x, int y, int z, float value)
     {
         if ((uint)x > Extent || (uint)y > Extent || (uint)z > Extent)
             return;
-        _samples[Index(x, y, z)] = value;
+        float clamped = Math.Clamp(value, -128f, 127f);
+        _samples[Index(x, y, z)] = (short)MathF.Round(clamped * SampleScale);
     }
 
     public float Sample(float x, float y, float z)
@@ -90,7 +92,7 @@ public sealed class DensityVolume
                 float detail = PerlinNoise.Fbm(x * detailFreq, z * detailFreq, 3);
                 float surface = 108f + hills * 46f + detail * 8f;
                 for (int y = 0; y < Resolution; y++)
-                    Set(x, y, z, (sbyte)Math.Clamp((surface - y) * DensityPerVoxel, -128f, 127f));
+                    Set(x, y, z, (surface - y) * DensityPerVoxel);
             }
         }
     }
@@ -101,10 +103,9 @@ public sealed class DensityVolume
         {
             for (int y = 0; y < Resolution; y++)
             {
-                float density = (isoY - y) * 20f;
-                sbyte value = (sbyte)Math.Clamp(density, -128f, 127f);
+                float density = (isoY - y) * DensityPerVoxel;
                 for (int x = 0; x < Resolution; x++)
-                    Set(x, y, z, value);
+                    Set(x, y, z, density);
             }
         }
     }

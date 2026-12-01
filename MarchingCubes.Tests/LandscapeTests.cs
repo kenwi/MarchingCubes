@@ -60,7 +60,7 @@ public class LandscapeTests
         {
             for (int y = 0; y < 50; y++)
             {
-                sbyte value = (sbyte)Math.Clamp((surface - y) * DensityVolume.DensityPerVoxel, -128f, 127f);
+                float value = (surface - y) * DensityVolume.DensityPerVoxel;
                 for (int x = 0; x < 20; x++)
                     volume.Set(x, y, z, value);
             }
@@ -173,6 +173,53 @@ public class LandscapeTests
 
         Assert.Equal(hard.Get(20, 20, 20), soft.Get(20, 20, 20));
         Assert.True(hard.Get(25, 20, 20) > soft.Get(25, 20, 20));
+    }
+
+    [Fact]
+    public void SmallStrokesAccumulateAndLiftTheSurface()
+    {
+        var volume = new DensityVolume();
+        volume.FillPlane(8f);
+        var center = new Vector3(8f, 8f, 8f);
+        Brush.Apply(volume, SculptTool.Add, center, 4f, 0.25f, 1f, 0.016f, center, Vector3.UnitY);
+        float once = volume.Get(8, 8, 8);
+        Brush.Apply(volume, SculptTool.Add, center, 4f, 0.25f, 1f, 0.016f, center, Vector3.UnitY);
+
+        Assert.True(once > 0f);
+        Assert.True(volume.Get(8, 8, 8) > once);
+    }
+
+    [Fact]
+    public void SphereAndBoxStampSolidShapesImmediately()
+    {
+        var sphere = new DensityVolume();
+        var center = new Vector3(30f, 30f, 30f);
+        Brush.StampShape(sphere, SculptTool.Sphere, center, 4f, remove: false);
+
+        Assert.True(sphere.Get(30, 30, 30) > 1f);
+        Assert.True(sphere.Get(30, 30, 33) > 0f);
+        Assert.Equal(0f, sphere.Get(30, 30, 40));
+
+        Brush.StampShape(sphere, SculptTool.Sphere, center, 4f, remove: true);
+        Assert.True(sphere.Get(30, 30, 30) <= 0f);
+
+        var box = new DensityVolume();
+        Brush.StampShape(box, SculptTool.Box, center, 4f, remove: false);
+        Assert.True(box.Get(30, 30, 30) > 1f);
+        Assert.True(box.Get(33, 30, 30) > 1f);
+        Assert.Equal(0f, box.Get(36, 30, 30));
+    }
+
+    [Fact]
+    public void SmoothSphereBlendsIntoANearbySurface()
+    {
+        var volume = new DensityVolume();
+        volume.FillPlane(8f);
+        Brush.StampShape(volume, SculptTool.Sphere, new Vector3(8f, 8f, 8f), 3f, remove: false);
+
+        Assert.True(volume.Get(8, 10, 8) > 0f);
+        Assert.True(volume.Get(10, 8, 8) > 0f);
+        Assert.Equal(0f, volume.Get(8, 8, 20));
     }
 
     static float MeanY(MeshData mesh)

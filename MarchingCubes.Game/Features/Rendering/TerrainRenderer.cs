@@ -38,6 +38,9 @@ public sealed class TerrainRenderer : IDisposable
     int _brushRadiusLoc = -1;
     int _brushStrengthLoc = -1;
     int _brushFalloffLoc = -1;
+    int _brushShapeLoc = -1;
+    int _brushBlendLoc = -1;
+    int _brushRemoveLoc = -1;
     bool _ready;
 
     public SunLight Sun { get; } = new();
@@ -81,6 +84,9 @@ public sealed class TerrainRenderer : IDisposable
         _brushRadiusLoc = Raylib.GetShaderLocation(_decal, "brushRadius");
         _brushStrengthLoc = Raylib.GetShaderLocation(_decal, "brushStrength");
         _brushFalloffLoc = Raylib.GetShaderLocation(_decal, "brushFalloff");
+        _brushShapeLoc = Raylib.GetShaderLocation(_decal, "brushShape");
+        _brushBlendLoc = Raylib.GetShaderLocation(_decal, "brushBlend");
+        _brushRemoveLoc = Raylib.GetShaderLocation(_decal, "brushRemove");
         ApplySun();
         _ready = true;
     }
@@ -141,20 +147,32 @@ public sealed class TerrainRenderer : IDisposable
         }
     }
 
-    public void DrawBrush(OctreeFeature octree, Vector3 center, float radius, float strength, float falloff)
+    public void DrawBrush(
+        OctreeFeature octree,
+        Vector3 center,
+        float radius,
+        float strength,
+        float falloff,
+        float shape,
+        float blend,
+        bool remove)
     {
         if (!_ready || radius <= 0f)
             return;
 
+        float removeValue = remove ? 1f : 0f;
         Raylib.SetShaderValue(_decal, _brushCenterLoc, center, ShaderUniformDataType.Vec3);
         Raylib.SetShaderValue(_decal, _brushRadiusLoc, radius, ShaderUniformDataType.Float);
         Raylib.SetShaderValue(_decal, _brushStrengthLoc, strength, ShaderUniformDataType.Float);
         Raylib.SetShaderValue(_decal, _brushFalloffLoc, falloff, ShaderUniformDataType.Float);
+        Raylib.SetShaderValue(_decal, _brushShapeLoc, shape, ShaderUniformDataType.Float);
+        Raylib.SetShaderValue(_decal, _brushBlendLoc, blend, ShaderUniformDataType.Float);
+        Raylib.SetShaderValue(_decal, _brushRemoveLoc, removeValue, ShaderUniformDataType.Float);
 
         Rlgl.EnableColorBlend();
         Rlgl.SetBlendMode(BlendMode.Alpha);
         Rlgl.DisableDepthMask();
-        octree.DrawOverlapping(_decalMaterial, center, radius);
+        octree.DrawOverlapping(_decalMaterial, center, radius + blend);
         Rlgl.EnableDepthMask();
     }
 
