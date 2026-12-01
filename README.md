@@ -1,70 +1,69 @@
-# MarchingCubes
+# Marching Cubes
 
-A portable C# / [Raylib](https://raylib.com) game. The same `MarchingCubes.Game` project runs in a
-Blazor WebAssembly page and in a native desktop window.
+An editable landscape built with marching cubes. A 256³ density field is seeded from 2D Perlin noise, meshed on the CPU, and drawn with a distance-based octree. The same game runs in a native window and in the browser.
 
-Generated with `dotnet new rayforge-game`. The folder names and namespaces follow the name you passed with
-`-n`.
+Play it at [kenwi.github.io/MarchingCubes](https://kenwi.github.io/MarchingCubes/).
 
 ## Prerequisites
 
-- .NET SDK 10.0.x
+- .NET SDK 11
 - `wasm-tools` for the web host: `dotnet workload install wasm-tools`
 - A display for the desktop host
 
-The project consumes **Rayforge packages**, not framework project references. `NuGet.config` points at the
-feed passed with `--RayforgeFeed`; the default is `../nuget-local`. The template option names are
-case-sensitive (`--RayforgeFeed`, `--RayforgeVersion`).
-
-```bash
-# From the Rayforge checkout (once):
-./scripts/pack.sh
-```
+Rayforge is consumed as packages. `NuGet.config` points at the `nuget-local` folder in this repo, which contains `Rayforge.Core` and `Rayforge.Web` `0.1.0-preview.2`. Raylib-cs comes from nuget.org.
 
 ## Run
 
 ```bash
 dotnet restore MarchingCubes.slnx
-dotnet run --project MarchingCubes.Web
+dotnet test MarchingCubes.slnx
 dotnet run --project MarchingCubes.Desktop
+dotnet run --project MarchingCubes.Web
 ```
 
-The web host opens on the URL printed by the DevServer. The desktop host opens a 1280x720 window.
+The desktop host opens a 1280x720 window. The web host prints its URL when the dev server starts.
 
-## Structure
+## Controls
+
+| Input | Action |
+|---|---|
+| Right mouse | Look in 6DOF fly mode |
+| WASD, Space, C | Fly. Shift is faster, Ctrl is slower |
+| Q, E | Roll. X levels the horizon |
+| Tab | Switch between 6DOF and first person |
+| Left mouse | Sculpt. In first person the first click also captures the pointer |
+| Scroll, `[` `]` | Brush radius |
+| `-` `=` | Brush strength |
+| 1-4 | Add, Subtract, Smooth, Flatten |
+| 5, 6 | Sphere and box. Click adds, Shift+click carves |
+| V | Solid, wireframe, or overlay |
+| H | Show or hide the panels |
+| F | Fullscreen |
+| Escape | Release the pointer, then quit. In fly mode it quits immediately |
+
+The Tools panel holds the brush. The Settings panel holds the camera, octree LOD, skirt depth, sun elevation, and mesh view. The marker for the gradual brushes is painted on the surface. Sphere and box draw as 3D wireframes.
+
+## How it is built
+
+`MarchingCubes.Game` is the portable library. Hosts only choose `MarchingCubesGame` and window options.
 
 ```text
-MarchingCubes.Game/       net10.0 library: game rules, assets, raylib drawing
-MarchingCubes.Web/        Blazor WebAssembly host: GameOptions + AddRayforge
-MarchingCubes.Desktop/    console host: GameOptions + DesktopRunner
-Assets/                  shared source assets; copied by Assets.props
-Assets.props             asset plumbing imported by both hosts
+MarchingCubes.Game/Features/Terrain     density volume and 2D Perlin seed
+MarchingCubes.Game/Features/Meshing     marching cubes, skirts, GPU upload
+MarchingCubes.Game/Features/Octree      distance LOD over 16-cell chunks
+MarchingCubes.Game/Features/Editing     brushes, sphere and box stamps
+MarchingCubes.Game/Features/Camera      6DOF fly and first person
+MarchingCubes.Game/Features/Rendering   terrain light, atmosphere, brush decal
+MarchingCubes.Game/Features/Ui          raylib tool and settings panels
+MarchingCubes.Desktop/                  desktop host
+MarchingCubes.Web/                      Blazor WebAssembly host
+MarchingCubes.Tests/                    mesher, LOD, and brush tests
 ```
 
-`MarchingCubes.Game` may use `Rayforge.Core` and `Raylib-cs`. It must not use Blazor, JS interop,
-`Rayforge.Web` or `Rayforge.Desktop`. Use `Context.IsBrowser` for platform differences; do not add
-`#if BROWSER`.
+The game project may reference Rayforge.Core and Raylib-cs. It does not reference Blazor or the host projects. Platform differences go through `Context.IsBrowser`.
 
-## First edits
+Solid is density above 0. Samples keep a fraction of each density step, so strokes move the surface instead of flipping whole voxels. The octree keeps nearby chunks at full resolution and coarsens chunks farther away. Skirts hide cracks where neighboring chunks differ by one level.
 
-1. Rename `ExampleGame` and the `MarchingCubes` namespace with your game's name.
-2. Update `GameOptions` in both host `Program.cs` files (title, logical size, Fit/Fill, audio).
-3. Add assets under `Assets/` and load them with lowercase `assets/...` paths.
-4. Draw the game in `ExampleGame.Draw`; keep `BeginDrawing`/`EndDrawing` there.
-5. Use `Update(dt)` for time; never add a blocking loop or `SetTargetFPS` on web.
+## Pages
 
-## Deploy
-
-```bash
-dotnet publish MarchingCubes.Web -c Release -o artifacts/rayforge-game
-```
-
-Serve `artifacts/rayforge-game/wwwroot` with a static server that sends `application/wasm`. The generated
-`<base href="./" />` works under a sub-path. Do not add wasm flags by hand: the `Rayforge.Web` package
-ships them through `buildTransitive`.
-
-## Documentation
-
-- [Architecture](https://github.com/kenwi/Rayforge/blob/main/docs/ARCHITECTURE.md)
-- [Porting guide](https://github.com/kenwi/Rayforge/blob/main/docs/PORTING-GUIDE.md)
-- [UI strategy](https://github.com/kenwi/Rayforge/blob/main/docs/UI-STRATEGY.md)
+Pushes to `master` publish the web host when `MarchingCubes.Game` or `MarchingCubes.Web` changes. The workflow can also be started by hand from the Actions tab. GitHub Pages is served from that workflow, with `.nojekyll` so `_framework` is not dropped.

@@ -12,10 +12,10 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 // The web host is only configuration. Game rules, assets and rendering belong in MarchingCubes.Game.
 builder.Services.AddRayforge<MarchingCubesGame>(options =>
 {
-    options.Title = "Rayforge Game";
+    options.Title = "Marching Cubes";
     options.Width = 1280;
     options.Height = 720;
-    options.ScaleMode = CanvasScaleMode.Fit;
+    options.ScaleMode = CanvasScaleMode.Fill;
     options.AssetMode = AssetMode.Bundled;
 
     // No audio asset in the template: start immediately, without a click-to-play gesture.
