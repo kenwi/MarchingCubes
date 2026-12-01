@@ -1,0 +1,76 @@
+name: pages
+
+# Publish the Blazor WebAssembly host. A push runs only when the game or the web host changed.
+on:
+  push:
+    branches: [master]
+    paths:
+      - MarchingCubes.Game/**
+      - MarchingCubes.Web/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Install wasm-tools
+        run: dotnet workload install wasm-tools
+
+      - name: Publish the web host
+        run: dotnet publish MarchingCubes.Web/MarchingCubes.Web.csproj -c Release -o artifacts/web
+
+      - name: Prepare the Pages site
+        run: |
+          set -euo pipefail
+          site=artifacts/web/wwwroot
+          test -s "$site/index.html"
+          test -s "$site/_framework/blazor.webassembly.js"
+          ls "$site"/_framework/dotnet.native.*.wasm
+          touch "$site/.nojekyll"
+
+          # Pages has no app fallback. Send unknown paths back to the site root so
+          # <base href="./"> still resolves _framework from a missing URL.
+          cat >"$site/404.html" <<EOF
+          <!doctype html>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Marching Cubes</title>
+          <meta http-equiv="refresh" content="0; url=/${{ github.event.repository.name }}/">
+          <script>location.replace('/${{ github.event.repository.name }}/');</script>
+          <p><a href="/${{ github.event.repository.name }}/">Open Marching Cubes</a></p>
+          EOF
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: artifacts/web/wwwroot
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
