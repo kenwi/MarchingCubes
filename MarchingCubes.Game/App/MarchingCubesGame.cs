@@ -100,7 +100,8 @@ public sealed class MarchingCubesGame : GameBase
         Rlgl.SetClipPlanes(0.08f, 4000f);
         Raylib.BeginMode3D(_camera.View);
         _renderer.Draw(_octree);
-        _editing.DrawCursor();
+        if (_editing.HasHit)
+            _renderer.DrawBrush(_octree, _editing.HitPoint, _editing.Radius, _editing.Strength, _editing.Falloff);
 
         Raylib.EndMode3D();
 

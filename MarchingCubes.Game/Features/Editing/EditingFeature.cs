@@ -69,11 +69,4 @@ public sealed class EditingFeature
 
         return Brush.Apply(volume, Tool, HitPoint, Radius, Strength, Falloff, deltaTime, HitPoint, HitNormal);
     }
-
-    public void DrawCursor()
-    {
-        if (!HasHit)
-            return;
-        BrushCursor.Draw(HitPoint, HitNormal, Radius, Strength, Falloff);
-    }
 }

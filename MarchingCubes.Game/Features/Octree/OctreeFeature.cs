@@ -68,14 +68,40 @@ public sealed class OctreeFeature : IDisposable
         Recount();
     }
 
-    public void Draw(Material material)
+    public void Draw(Material material) => Draw(material, null, 0f);
+
+    public void DrawOverlapping(Material material, Vector3 center, float radius) =>
+        Draw(material, center, radius);
+
+    void Draw(Material material, Vector3? center, float radius)
     {
         byte skirt = Params.SkirtQuantized;
+        float radiusSq = radius * radius;
         for (int i = 0; i < _leaves.Count; i++)
         {
-            if (_meshes.TryGetValue(_leaves[i].Key(skirt), out GpuMesh? mesh))
+            OctreeLeaf leaf = _leaves[i];
+            if (center is Vector3 point && !Overlaps(leaf, point, radiusSq))
+                continue;
+            if (_meshes.TryGetValue(leaf.Key(skirt), out GpuMesh? mesh))
                 mesh.Draw(material);
         }
+    }
+
+    static bool Overlaps(OctreeLeaf leaf, Vector3 center, float radiusSq)
+    {
+        float dx = Outside(center.X, leaf.X, leaf.X + leaf.Size);
+        float dy = Outside(center.Y, leaf.Y, leaf.Y + leaf.Size);
+        float dz = Outside(center.Z, leaf.Z, leaf.Z + leaf.Size);
+        return dx * dx + dy * dy + dz * dz <= radiusSq;
+    }
+
+    static float Outside(float value, float min, float max)
+    {
+        if (value < min)
+            return min - value;
+        if (value > max)
+            return value - max;
+        return 0f;
     }
 
     public void Dispose()

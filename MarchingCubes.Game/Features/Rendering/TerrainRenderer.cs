@@ -15,8 +15,10 @@ public sealed class TerrainRenderer : IDisposable
     Shader _lit;
     Shader _wire;
     Shader _sky;
+    Shader _decal;
     Material _litMaterial;
     Material _wireMaterial;
+    Material _decalMaterial;
     int _sunDirLoc = -1;
     int _sunColorLoc = -1;
     int _ambientLoc = -1;
@@ -32,6 +34,10 @@ public sealed class TerrainRenderer : IDisposable
     int _boundingRadiusLoc = -1;
     int _glowLoc = -1;
     int _paletteLoc = -1;
+    int _brushCenterLoc = -1;
+    int _brushRadiusLoc = -1;
+    int _brushStrengthLoc = -1;
+    int _brushFalloffLoc = -1;
     bool _ready;
 
     public SunLight Sun { get; } = new();
@@ -46,16 +52,19 @@ public sealed class TerrainRenderer : IDisposable
             _lit = LoadWeb("terrain_web_vert.glsl", "terrain_web_frag.glsl");
             _wire = LoadWeb("wire_web_vert.glsl", "wire_web_frag.glsl");
             _sky = LoadWeb("screen_web_vert.glsl", "atmosphere_web_frag.glsl");
+            _decal = LoadWeb("decal_web_vert.glsl", "decal_web_frag.glsl");
         }
         else
         {
             _lit = LoadDesktop("terrain_desktop_vert.glsl", "terrain_desktop_frag.glsl");
             _wire = LoadDesktop("wire_desktop_vert.glsl", "wire_desktop_frag.glsl");
             _sky = LoadDesktop("screen_desktop_vert.glsl", "atmosphere_desktop_frag.glsl");
+            _decal = LoadDesktop("decal_desktop_vert.glsl", "decal_desktop_frag.glsl");
         }
 
         BindMeshShader(_lit, lit: true);
         BindMeshShader(_wire, lit: false);
+        BindMeshShader(_decal, lit: false);
         BindScreenShader(_sky);
         BindSkyUniforms();
         _sunDirLoc = Raylib.GetShaderLocation(_lit, "sunDirection");
@@ -64,8 +73,14 @@ public sealed class TerrainRenderer : IDisposable
 
         _litMaterial = Raylib.LoadMaterialDefault();
         _wireMaterial = Raylib.LoadMaterialDefault();
+        _decalMaterial = Raylib.LoadMaterialDefault();
         _litMaterial.Shader = _lit;
         _wireMaterial.Shader = _wire;
+        _decalMaterial.Shader = _decal;
+        _brushCenterLoc = Raylib.GetShaderLocation(_decal, "brushCenter");
+        _brushRadiusLoc = Raylib.GetShaderLocation(_decal, "brushRadius");
+        _brushStrengthLoc = Raylib.GetShaderLocation(_decal, "brushStrength");
+        _brushFalloffLoc = Raylib.GetShaderLocation(_decal, "brushFalloff");
         ApplySun();
         _ready = true;
     }
@@ -126,6 +141,23 @@ public sealed class TerrainRenderer : IDisposable
         }
     }
 
+    public void DrawBrush(OctreeFeature octree, Vector3 center, float radius, float strength, float falloff)
+    {
+        if (!_ready || radius <= 0f)
+            return;
+
+        Raylib.SetShaderValue(_decal, _brushCenterLoc, center, ShaderUniformDataType.Vec3);
+        Raylib.SetShaderValue(_decal, _brushRadiusLoc, radius, ShaderUniformDataType.Float);
+        Raylib.SetShaderValue(_decal, _brushStrengthLoc, strength, ShaderUniformDataType.Float);
+        Raylib.SetShaderValue(_decal, _brushFalloffLoc, falloff, ShaderUniformDataType.Float);
+
+        Rlgl.EnableColorBlend();
+        Rlgl.SetBlendMode(BlendMode.Alpha);
+        Rlgl.DisableDepthMask();
+        octree.DrawOverlapping(_decalMaterial, center, radius);
+        Rlgl.EnableDepthMask();
+    }
+
     public void Dispose()
     {
         if (!_ready)
@@ -133,6 +165,7 @@ public sealed class TerrainRenderer : IDisposable
         Raylib.UnloadShader(_lit);
         Raylib.UnloadShader(_wire);
         Raylib.UnloadShader(_sky);
+        Raylib.UnloadShader(_decal);
         _ready = false;
     }
 
