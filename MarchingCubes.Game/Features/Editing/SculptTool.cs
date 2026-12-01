@@ -1,0 +1,9 @@
+namespace MarchingCubes.Features.Editing;
+
+public enum SculptTool
+{
+    Add = 0,
+    Subtract = 1,
+    Smooth = 2,
+    Flatten = 3,
+}

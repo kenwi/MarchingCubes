@@ -1,0 +1,206 @@
+using System.Numerics;
+using System.Reflection;
+using System.Text;
+using MarchingCubes.Features.Camera;
+using MarchingCubes.Features.Octree;
+using Raylib_cs;
+
+namespace MarchingCubes.Features.Rendering;
+
+public sealed class TerrainRenderer : IDisposable
+{
+    static readonly Vector3 SunColor = new(0.85f, 0.80f, 0.72f);
+    static readonly Vector3 AmbientColor = new(0.32f, 0.34f, 0.40f);
+
+    Shader _lit;
+    Shader _wire;
+    Shader _sky;
+    Material _litMaterial;
+    Material _wireMaterial;
+    int _sunDirLoc = -1;
+    int _sunColorLoc = -1;
+    int _ambientLoc = -1;
+    int _resolutionLoc = -1;
+    int _camPosLoc = -1;
+    int _camForwardLoc = -1;
+    int _camRightLoc = -1;
+    int _camUpLoc = -1;
+    int _tanHalfFovLoc = -1;
+    int _skySunLoc = -1;
+    int _planetRadiusLoc = -1;
+    int _seaLevelLoc = -1;
+    int _boundingRadiusLoc = -1;
+    int _glowLoc = -1;
+    int _paletteLoc = -1;
+    bool _ready;
+
+    public SunLight Sun { get; } = new();
+
+    public void Load(bool browser)
+    {
+        if (_ready)
+            return;
+
+        if (browser)
+        {
+            _lit = LoadWeb("terrain_web_vert.glsl", "terrain_web_frag.glsl");
+            _wire = LoadWeb("wire_web_vert.glsl", "wire_web_frag.glsl");
+            _sky = LoadWeb("screen_web_vert.glsl", "atmosphere_web_frag.glsl");
+        }
+        else
+        {
+            _lit = LoadDesktop("terrain_desktop_vert.glsl", "terrain_desktop_frag.glsl");
+            _wire = LoadDesktop("wire_desktop_vert.glsl", "wire_desktop_frag.glsl");
+            _sky = LoadDesktop("screen_desktop_vert.glsl", "atmosphere_desktop_frag.glsl");
+        }
+
+        BindMeshShader(_lit, lit: true);
+        BindMeshShader(_wire, lit: false);
+        BindScreenShader(_sky);
+        BindSkyUniforms();
+        _sunDirLoc = Raylib.GetShaderLocation(_lit, "sunDirection");
+        _sunColorLoc = Raylib.GetShaderLocation(_lit, "sunColor");
+        _ambientLoc = Raylib.GetShaderLocation(_lit, "ambientColor");
+
+        _litMaterial = Raylib.LoadMaterialDefault();
+        _wireMaterial = Raylib.LoadMaterialDefault();
+        _litMaterial.Shader = _lit;
+        _wireMaterial.Shader = _wire;
+        ApplySun();
+        _ready = true;
+    }
+
+    public void DrawSky(int width, int height, CameraFeature camera, MeshDebugView view)
+    {
+        if (!_ready || view == MeshDebugView.Wireframe || width <= 0 || height <= 0)
+            return;
+
+        camera.GetBasis(out Vector3 position, out Vector3 forward, out Vector3 right, out Vector3 up);
+        Vector3 planetCamera = SunLight.ToPlanetCamera(position);
+        Vector3 sun = Sun.Direction;
+        float tanHalf = MathF.Tan(camera.FovDegrees * (MathF.PI / 360f));
+        var resolution = new Vector2(width, height);
+        float planet = SunLight.PlanetRadiusKm;
+        float bound = planet + SunLight.AtmosphereThicknessKm;
+        float sea = 0f;
+        float glow = 1f;
+        int palette = 0;
+
+        Raylib.SetShaderValue(_sky, _resolutionLoc, resolution, ShaderUniformDataType.Vec2);
+        Raylib.SetShaderValue(_sky, _camPosLoc, planetCamera, ShaderUniformDataType.Vec3);
+        Raylib.SetShaderValue(_sky, _camForwardLoc, forward, ShaderUniformDataType.Vec3);
+        Raylib.SetShaderValue(_sky, _camRightLoc, right, ShaderUniformDataType.Vec3);
+        Raylib.SetShaderValue(_sky, _camUpLoc, up, ShaderUniformDataType.Vec3);
+        Raylib.SetShaderValue(_sky, _tanHalfFovLoc, tanHalf, ShaderUniformDataType.Float);
+        Raylib.SetShaderValue(_sky, _skySunLoc, sun, ShaderUniformDataType.Vec3);
+        Raylib.SetShaderValue(_sky, _planetRadiusLoc, planet, ShaderUniformDataType.Float);
+        Raylib.SetShaderValue(_sky, _seaLevelLoc, sea, ShaderUniformDataType.Float);
+        Raylib.SetShaderValue(_sky, _boundingRadiusLoc, bound, ShaderUniformDataType.Float);
+        Raylib.SetShaderValue(_sky, _glowLoc, glow, ShaderUniformDataType.Float);
+        Raylib.SetShaderValue(_sky, _paletteLoc, palette, ShaderUniformDataType.Int);
+
+        Rlgl.DisableDepthTest();
+        Rlgl.DisableDepthMask();
+        Raylib.BeginShaderMode(_sky);
+        Raylib.DrawRectangle(0, 0, width, height, Color.White);
+        Raylib.EndShaderMode();
+        Rlgl.EnableDepthMask();
+        Rlgl.EnableDepthTest();
+    }
+
+    public void Draw(OctreeFeature octree)
+    {
+        if (!_ready)
+            return;
+
+        ApplySun();
+        MeshDebugView view = octree.Params.DebugView;
+        if (view != MeshDebugView.Wireframe)
+            octree.Draw(_litMaterial);
+
+        if (view != MeshDebugView.Solid)
+        {
+            Rlgl.EnableWireMode();
+            octree.Draw(_wireMaterial);
+            Rlgl.DisableWireMode();
+        }
+    }
+
+    public void Dispose()
+    {
+        if (!_ready)
+            return;
+        Raylib.UnloadShader(_lit);
+        Raylib.UnloadShader(_wire);
+        Raylib.UnloadShader(_sky);
+        _ready = false;
+    }
+
+    void ApplySun()
+    {
+        Raylib.SetShaderValue(_lit, _sunDirLoc, Sun.Direction, ShaderUniformDataType.Vec3);
+        Raylib.SetShaderValue(_lit, _sunColorLoc, SunColor, ShaderUniformDataType.Vec3);
+        Raylib.SetShaderValue(_lit, _ambientLoc, AmbientColor, ShaderUniformDataType.Vec3);
+    }
+
+    static unsafe void BindMeshShader(Shader shader, bool lit)
+    {
+        shader.Locs[(int)ShaderLocationIndex.VertexPosition] =
+            Raylib.GetShaderLocationAttrib(shader, "vertexPosition");
+        shader.Locs[(int)ShaderLocationIndex.MatrixMvp] = Raylib.GetShaderLocation(shader, "mvp");
+        if (!lit)
+            return;
+        shader.Locs[(int)ShaderLocationIndex.VertexNormal] =
+            Raylib.GetShaderLocationAttrib(shader, "vertexNormal");
+        shader.Locs[(int)ShaderLocationIndex.VertexColor] =
+            Raylib.GetShaderLocationAttrib(shader, "vertexColor");
+    }
+
+    static unsafe void BindScreenShader(Shader shader)
+    {
+        shader.Locs[(int)ShaderLocationIndex.VertexPosition] =
+            Raylib.GetShaderLocationAttrib(shader, "vertexPosition");
+        shader.Locs[(int)ShaderLocationIndex.VertexTexcoord01] =
+            Raylib.GetShaderLocationAttrib(shader, "vertexTexCoord");
+        shader.Locs[(int)ShaderLocationIndex.VertexColor] =
+            Raylib.GetShaderLocationAttrib(shader, "vertexColor");
+        shader.Locs[(int)ShaderLocationIndex.MatrixMvp] = Raylib.GetShaderLocation(shader, "mvp");
+    }
+
+    void BindSkyUniforms()
+    {
+        _resolutionLoc = Raylib.GetShaderLocation(_sky, "resolution");
+        _camPosLoc = Raylib.GetShaderLocation(_sky, "camPos");
+        _camForwardLoc = Raylib.GetShaderLocation(_sky, "camForward");
+        _camRightLoc = Raylib.GetShaderLocation(_sky, "camRight");
+        _camUpLoc = Raylib.GetShaderLocation(_sky, "camUp");
+        _tanHalfFovLoc = Raylib.GetShaderLocation(_sky, "tanHalfFov");
+        _skySunLoc = Raylib.GetShaderLocation(_sky, "sunDir");
+        _planetRadiusLoc = Raylib.GetShaderLocation(_sky, "planetRadius");
+        _seaLevelLoc = Raylib.GetShaderLocation(_sky, "seaLevel");
+        _boundingRadiusLoc = Raylib.GetShaderLocation(_sky, "boundingRadius");
+        _glowLoc = Raylib.GetShaderLocation(_sky, "glowStrength");
+        _paletteLoc = Raylib.GetShaderLocation(_sky, "paletteIndex");
+    }
+
+    static Shader LoadDesktop(string vertexName, string fragmentName)
+    {
+        string vert = "#version 330\n" + Read(vertexName);
+        string frag = "#version 330\n" + Read(fragmentName);
+        return Raylib.LoadShaderFromMemory(vert, frag);
+    }
+
+    static Shader LoadWeb(string vertexName, string fragmentName) =>
+        Raylib.LoadShaderFromMemory(Read(vertexName), Read(fragmentName));
+
+    static string Read(string name)
+    {
+        string resource = "MarchingCubes.Features.Rendering.Shaders." + name;
+        Assembly asm = typeof(TerrainRenderer).Assembly;
+        using Stream? stream = asm.GetManifestResourceStream(resource);
+        if (stream is null)
+            throw new InvalidOperationException($"Missing shader resource '{resource}'.");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return reader.ReadToEnd();
+    }
+}

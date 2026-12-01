@@ -1,0 +1,71 @@
+using System.Numerics;
+using MarchingCubes.Features.Terrain;
+using Raylib_cs;
+using CameraMode = MarchingCubes.Features.Camera.CameraMode;
+
+namespace MarchingCubes.Features.Editing;
+
+public sealed class EditingFeature
+{
+    public SculptTool Tool { get; set; } = SculptTool.Add;
+    public float Radius { get; set; } = 4f;
+    public float Strength { get; set; } = 0.55f;
+    bool _stroke;
+
+    public bool HasHit { get; private set; }
+    public Vector3 HitPoint { get; private set; }
+    public Vector3 HitNormal { get; private set; } = Vector3.UnitY;
+
+    public void HandleKeys()
+    {
+        if (Raylib.IsKeyPressed(KeyboardKey.One)) Tool = SculptTool.Add;
+        if (Raylib.IsKeyPressed(KeyboardKey.Two)) Tool = SculptTool.Subtract;
+        if (Raylib.IsKeyPressed(KeyboardKey.Three)) Tool = SculptTool.Smooth;
+        if (Raylib.IsKeyPressed(KeyboardKey.Four)) Tool = SculptTool.Flatten;
+
+        if (Raylib.IsKeyPressed(KeyboardKey.LeftBracket))
+            Radius = Math.Clamp(Radius - 0.5f, 0.5f, 16f);
+        if (Raylib.IsKeyPressed(KeyboardKey.RightBracket))
+            Radius = Math.Clamp(Radius + 0.5f, 0.5f, 16f);
+        if (Raylib.IsKeyPressed(KeyboardKey.Minus))
+            Strength = Math.Clamp(Strength - 0.05f, 0.05f, 1f);
+        if (Raylib.IsKeyPressed(KeyboardKey.Equal))
+            Strength = Math.Clamp(Strength + 0.05f, 0.05f, 1f);
+    }
+
+    public void AdjustRadius(float wheel)
+    {
+        if (wheel == 0f)
+            return;
+        Radius = Math.Clamp(Radius + wheel * 0.45f, 0.5f, 16f);
+    }
+
+    public SampleAabb? Apply(
+        DensityVolume volume,
+        Ray ray,
+        CameraMode mode,
+        bool pointerCaptured,
+        bool pointerOverUi,
+        float deltaTime)
+    {
+        Vector3 direction = ray.Direction;
+        HasHit = DensityRaycast.TryHit(volume, ray.Position, direction, 240f, out Vector3 point, out Vector3 normal);
+        if (HasHit)
+        {
+            HitPoint = point;
+            HitNormal = normal;
+        }
+
+        bool pressed = Raylib.IsMouseButtonPressed(MouseButton.Left);
+        bool down = Raylib.IsMouseButtonDown(MouseButton.Left);
+        if (!down || pointerOverUi)
+            _stroke = false;
+        else if (pressed)
+            _stroke = mode != CameraMode.FirstPerson || pointerCaptured;
+
+        if (!_stroke || !HasHit)
+            return null;
+
+        return Brush.Apply(volume, Tool, HitPoint, Radius, Strength, deltaTime, HitPoint, HitNormal);
+    }
+}

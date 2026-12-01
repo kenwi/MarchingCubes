@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>MarchingCubes</RootNamespace>
+    <AssemblyName>MarchingCubes.Game</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Features\Rendering\Shaders\*.glsl" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Rayforge.Core" />
+    <PackageReference Include="Raylib-cs" />
+  </ItemGroup>
+
+</Project>

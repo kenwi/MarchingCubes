@@ -1,0 +1,106 @@
+using System.Globalization;
+using System.Numerics;
+using MarchingCubes.Features.Editing;
+using Raylib_cs;
+
+namespace MarchingCubes.Features.Ui;
+
+public sealed class ToolsPanel
+{
+    const int Width = 230;
+    const int Margin = 12;
+
+    int _slider;
+
+    public bool Collapsed { get; private set; }
+    public bool CapturesPointer { get; private set; }
+
+    public void Update(EditingFeature editing, Vector2 mouse, bool pressed, bool down)
+    {
+        Rectangle toggle = ToggleRect();
+        if (Collapsed)
+        {
+            if (pressed && UiWidgets.Contains(toggle, mouse))
+                Collapsed = false;
+            CapturesPointer = UiWidgets.Contains(toggle, mouse);
+            _slider = 0;
+            return;
+        }
+
+        Rectangle panel = PanelRect();
+        if (pressed && UiWidgets.Contains(toggle, mouse))
+        {
+            Collapsed = true;
+            CapturesPointer = true;
+            _slider = 0;
+            return;
+        }
+
+        float y = panel.Y + 44;
+        PickTool(editing, SculptTool.Add, y, mouse, pressed);
+        y += 40;
+        PickTool(editing, SculptTool.Subtract, y, mouse, pressed);
+        y += 40;
+        PickTool(editing, SculptTool.Smooth, y, mouse, pressed);
+        y += 40;
+        PickTool(editing, SculptTool.Flatten, y, mouse, pressed);
+        y += 40;
+
+        var radius = new Rectangle(panel.X + 14, y + 8, panel.Width - 28, 40);
+        editing.Radius = UiWidgets.ApplySlider(radius, editing.Radius, 0.5f, 16f, 1, ref _slider, mouse, down);
+
+        var strength = new Rectangle(panel.X + 14, radius.Y + 52, panel.Width - 28, 40);
+        editing.Strength = UiWidgets.ApplySlider(strength, editing.Strength, 0.05f, 1f, 2, ref _slider, mouse, down);
+
+        CapturesPointer = UiWidgets.Contains(panel, mouse) || _slider != 0;
+    }
+
+    public void Draw(EditingFeature editing)
+    {
+        Rectangle toggle = ToggleRect();
+        if (Collapsed)
+        {
+            UiWidgets.Button(toggle, "Tools", false, default, false);
+            return;
+        }
+
+        Rectangle panel = PanelRect();
+        Raylib.DrawRectangleRec(panel, UiWidgets.Panel);
+        UiWidgets.Button(toggle, "Tools", true, default, false);
+
+        float y = panel.Y + 44;
+        DrawTool(editing, SculptTool.Add, "Add  1", ref y);
+        DrawTool(editing, SculptTool.Subtract, "Subtract  2", ref y);
+        DrawTool(editing, SculptTool.Smooth, "Smooth  3", ref y);
+        DrawTool(editing, SculptTool.Flatten, "Flatten  4", ref y);
+
+        UiWidgets.DrawSlider(
+            new Rectangle(panel.X + 14, y + 8, panel.Width - 28, 40),
+            "Radius", editing.Radius, 0.5f, 16f,
+            editing.Radius.ToString("0.0", CultureInfo.InvariantCulture));
+        UiWidgets.DrawSlider(
+            new Rectangle(panel.X + 14, y + 60, panel.Width - 28, 40),
+            "Strength", editing.Strength, 0.05f, 1f,
+            editing.Strength.ToString("0.00", CultureInfo.InvariantCulture));
+
+        string brush = editing.HasHit ? "Brush on surface" : "Brush missed";
+        Raylib.DrawText(brush, (int)panel.X + 14, (int)(y + 112), 16, UiWidgets.Muted);
+    }
+
+    static void PickTool(EditingFeature editing, SculptTool tool, float y, Vector2 mouse, bool pressed)
+    {
+        var rect = new Rectangle(Margin + 14, y, Width - 28, 34);
+        if (pressed && UiWidgets.Contains(rect, mouse))
+            editing.Tool = tool;
+    }
+
+    static void DrawTool(EditingFeature editing, SculptTool tool, string label, ref float y)
+    {
+        var rect = new Rectangle(Margin + 14, y, Width - 28, 34);
+        UiWidgets.Button(rect, label, editing.Tool == tool, default, false);
+        y += 40;
+    }
+
+    static Rectangle ToggleRect() => new(Margin, Margin, 92, 28);
+    static Rectangle PanelRect() => new(Margin, Margin, Width, 292);
+}

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>MarchingCubes.Desktop</RootNamespace>
+    <AssemblyName>MarchingCubes.Desktop</AssemblyName>
+    <RayforgeHost>Desktop</RayforgeHost>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Rayforge.Desktop" />
+    <ProjectReference Include="..\MarchingCubes.Game\MarchingCubes.Game.csproj" />
+  </ItemGroup>
+
+  <Import Project="..\Assets.props" />
+
+</Project>

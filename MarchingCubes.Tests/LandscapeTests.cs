@@ -1,0 +1,210 @@
+using System.Numerics;
+using MarchingCubes.Features.Editing;
+using MarchingCubes.Features.Meshing;
+using MarchingCubes.Features.Octree;
+using MarchingCubes.Features.Terrain;
+using Xunit;
+
+namespace MarchingCubes.Tests;
+
+public class LandscapeTests
+{
+    [Fact]
+    public void HillsContainASurface()
+    {
+        var volume = new DensityVolume();
+        volume.SeedTerrain();
+        var map = new SurfaceMap();
+        map.Rebuild(volume);
+
+        Assert.True(map.ContainsSurface(0, 0, 0, DensityVolume.Extent));
+        int column = DensityVolume.Extent / 2;
+        int surface = 16;
+        for (int y = 1; y < DensityVolume.Extent; y++)
+        {
+            if (volume.Get(column, y - 1, column) > 0 && volume.Get(column, y, column) <= 0)
+                surface = y;
+        }
+
+        int originY = Math.Clamp(surface - 8, 0, DensityVolume.Extent - 16);
+        MeshData mesh = new MarchingCubesMesher().Polygonize(volume, column - 8, originY, column - 8, 1, 0f, SkirtMask.None);
+        Assert.True(mesh.IndexCount >= 3);
+    }
+
+    [Fact]
+    public void SinglePositiveCornerEmitsOneTriangle()
+    {
+        var volume = new DensityVolume();
+        for (int z = 0; z < DensityVolume.Resolution; z++)
+        {
+            for (int y = 0; y < DensityVolume.Resolution; y++)
+            {
+                for (int x = 0; x < DensityVolume.Resolution; x++)
+                    volume.Set(x, y, z, -1);
+            }
+        }
+
+        volume.Set(0, 0, 0, 127);
+        MeshData mesh = new MarchingCubesMesher().Polygonize(volume, 0, 0, 0, 1, 0f, SkirtMask.None);
+
+        Assert.Equal(3, mesh.IndexCount);
+        Assert.Equal(3, mesh.VertexCount);
+    }
+
+    [Fact]
+    public void PlaneStaysOnTheSameIsoSurfaceAtBothStrides()
+    {
+        var volume = new DensityVolume();
+        volume.FillPlane(8f);
+        var mesher = new MarchingCubesMesher();
+
+        float fine = MeanY(mesher.Polygonize(volume, 0, 0, 0, 1, 0f, SkirtMask.None));
+        float coarse = MeanY(mesher.Polygonize(volume, 0, 0, 0, 2, 0f, SkirtMask.None));
+
+        Assert.InRange(fine, 7.5f, 8.5f);
+        Assert.InRange(coarse, 7.5f, 8.5f);
+    }
+
+    [Fact]
+    public void AdjacentNodesShareTheSeam()
+    {
+        var volume = new DensityVolume();
+        volume.FillPlane(8f);
+        var mesher = new MarchingCubesMesher();
+        MeshData left = mesher.Polygonize(volume, 0, 0, 0, 1, 0f, SkirtMask.None);
+        MeshData right = mesher.Polygonize(volume, 16, 0, 0, 1, 0f, SkirtMask.None);
+
+        List<Vector3> leftSeam = Seam(left, 16f);
+        List<Vector3> rightSeam = Seam(right, 16f);
+        Assert.NotEmpty(leftSeam);
+        Assert.Equal(leftSeam.Count, rightSeam.Count);
+        for (int i = 0; i < leftSeam.Count; i++)
+        {
+            Assert.InRange(Vector3.Distance(leftSeam[i], rightSeam[i]), 0f, 0.02f);
+        }
+    }
+
+    [Fact]
+    public void LodKeepsNearLeavesFinerAndNeighborsWithinOneLevel()
+    {
+        var volume = new DensityVolume();
+        volume.FillPlane(40f);
+        var map = new SurfaceMap();
+        map.Rebuild(volume);
+
+        var leaves = new List<OctreeLeaf>();
+        var camera = new Vector3(2f, 40f, 2f);
+        OctreeSelector.Select(map, camera, OctreeParams.Default, leaves);
+
+        Assert.Contains(leaves, leaf => leaf.Size == 16 && CenterDistance(leaf, camera) < 30f);
+        Assert.Contains(leaves, leaf => leaf.Size >= 32 && CenterDistance(leaf, camera) > 70f);
+        AssertNeighbors(leaves);
+    }
+
+    [Fact]
+    public void DisabledLodSelectsOnlyFinestLeaves()
+    {
+        var volume = new DensityVolume();
+        volume.FillPlane(40f);
+        var map = new SurfaceMap();
+        map.Rebuild(volume);
+
+        var leaves = new List<OctreeLeaf>();
+        OctreeSelector.Select(map, new Vector3(64f, 50f, 64f), OctreeParams.Default with { Enabled = false }, leaves);
+
+        Assert.NotEmpty(leaves);
+        Assert.All(leaves, leaf => Assert.Equal(16, leaf.Size));
+    }
+
+    [Fact]
+    public void AddAndSubtractStayInsideTheRadiusAndDirtyOverlappingNodes()
+    {
+        var volume = new DensityVolume();
+        var center = new Vector3(64f, 64f, 64f);
+        Brush.Apply(volume, SculptTool.Add, center, 3f, 1f, 1f, center, Vector3.UnitY);
+
+        Assert.True(volume.Get(64, 64, 64) > 0);
+        Assert.Equal(0, volume.Get(64, 64, 70));
+
+        var carved = new DensityVolume();
+        carved.Set(64, 64, 64, 40);
+        Brush.Apply(carved, SculptTool.Subtract, center, 3f, 1f, 1f, center, Vector3.UnitY);
+        Assert.True(carved.Get(64, 64, 64) < 40);
+        Assert.Equal(0, carved.Get(70, 64, 64));
+
+        var residency = new NodeResidency();
+        var near = new NodeKey(48, 48, 48, 16, 0, 0);
+        var far = new NodeKey(0, 0, 0, 16, 0, 0);
+        residency.Remember(near);
+        residency.Remember(far);
+        residency.MarkRegion(61, 61, 61, 67, 67, 67);
+
+        Assert.True(residency.IsDirty(near));
+        Assert.False(residency.IsDirty(far));
+    }
+
+    static float MeanY(MeshData mesh)
+    {
+        Assert.True(mesh.VertexCount > 0);
+        double sum = 0;
+        for (int i = 0; i < mesh.VertexCount; i++)
+            sum += mesh.Positions[i * 3 + 1];
+        return (float)(sum / mesh.VertexCount);
+    }
+
+    static List<Vector3> Seam(MeshData mesh, float x)
+    {
+        var found = new List<Vector3>();
+        var seen = new HashSet<(int X, int Y, int Z)>();
+        for (int i = 0; i < mesh.VertexCount; i++)
+        {
+            var p = new Vector3(mesh.Positions[i * 3], mesh.Positions[i * 3 + 1], mesh.Positions[i * 3 + 2]);
+            if (MathF.Abs(p.X - x) > 0.02f)
+                continue;
+            var key = ((int)MathF.Round(p.X * 50f), (int)MathF.Round(p.Y * 50f), (int)MathF.Round(p.Z * 50f));
+            if (seen.Add(key))
+                found.Add(p);
+        }
+
+        found.Sort(static (a, b) =>
+        {
+            int y = a.Y.CompareTo(b.Y);
+            return y != 0 ? y : a.Z.CompareTo(b.Z);
+        });
+        return found;
+    }
+
+    static float CenterDistance(OctreeLeaf leaf, Vector3 camera)
+    {
+        var center = new Vector3(leaf.X + leaf.Size * 0.5f, leaf.Y + leaf.Size * 0.5f, leaf.Z + leaf.Size * 0.5f);
+        return Vector3.Distance(center, camera);
+    }
+
+    static void AssertNeighbors(List<OctreeLeaf> leaves)
+    {
+        for (int i = 0; i < leaves.Count; i++)
+        {
+            for (int j = i + 1; j < leaves.Count; j++)
+            {
+                if (!ShareFace(leaves[i], leaves[j]))
+                    continue;
+                int a = leaves[i].Size;
+                int b = leaves[j].Size;
+                int ratio = Math.Max(a, b) / Math.Min(a, b);
+                Assert.True(ratio <= 2, $"Neighbor sizes {a} and {b} differ by more than one level.");
+            }
+        }
+    }
+
+    static bool ShareFace(OctreeLeaf a, OctreeLeaf b)
+    {
+        bool touchX = a.X + a.Size == b.X || b.X + b.Size == a.X;
+        bool touchY = a.Y + a.Size == b.Y || b.Y + b.Size == a.Y;
+        bool touchZ = a.Z + a.Size == b.Z || b.Z + b.Size == a.Z;
+        bool overlapX = a.X < b.X + b.Size && b.X < a.X + a.Size;
+        bool overlapY = a.Y < b.Y + b.Size && b.Y < a.Y + a.Size;
+        bool overlapZ = a.Z < b.Z + b.Size && b.Z < a.Z + a.Size;
+        int touches = (touchX ? 1 : 0) + (touchY ? 1 : 0) + (touchZ ? 1 : 0);
+        return touches == 1 && (!touchX || true) && (touchX ? overlapY && overlapZ : touchY ? overlapX && overlapZ : overlapX && overlapY);
+    }
+}

@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="MarchingCubes.Game/MarchingCubes.Game.csproj" />
+  <Project Path="MarchingCubes.Web/MarchingCubes.Web.csproj" />
+  <Project Path="MarchingCubes.Desktop/MarchingCubes.Desktop.csproj" />
+  <Project Path="MarchingCubes.Tests/MarchingCubes.Tests.csproj" />
+</Solution>
