@@ -80,27 +80,17 @@ public sealed class DensityVolume
 
     public void SeedTerrain()
     {
-        const float heightFreq = 0.012f;
-        const float caveFreq = 0.028f;
+        const float heightFreq = 0.008f;
+        const float detailFreq = 0.028f;
         for (int z = 0; z < Resolution; z++)
         {
             for (int x = 0; x < Resolution; x++)
             {
-                float hills = PerlinNoise.Fbm(x * heightFreq, 0.25f, z * heightFreq, 4);
-                float surface = 108f + hills * 42f;
-                float warp = PerlinNoise.Fbm(x * caveFreq, 0.2f, z * caveFreq, 3);
+                float hills = PerlinNoise.Fbm(x * heightFreq, z * heightFreq, 5);
+                float detail = PerlinNoise.Fbm(x * detailFreq, z * detailFreq, 3);
+                float surface = 108f + hills * 46f + detail * 8f;
                 for (int y = 0; y < Resolution; y++)
-                {
-                    float caves = PerlinNoise.Fbm(x * caveFreq, y * caveFreq, z * caveFreq, 3);
-                    float signed = surface - y + warp * 5f + caves * 4f;
-                    if (y < surface - 14f)
-                    {
-                        float cave = MathF.Max(0f, caves - 0.45f);
-                        signed -= cave * cave * 90f;
-                    }
-
-                    Set(x, y, z, (sbyte)Math.Clamp(signed * DensityPerVoxel, -128f, 127f));
-                }
+                    Set(x, y, z, (sbyte)Math.Clamp((surface - y) * DensityPerVoxel, -128f, 127f));
             }
         }
     }
