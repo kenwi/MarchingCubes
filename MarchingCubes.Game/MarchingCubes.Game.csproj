@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Features\Rendering\Shaders\*.glsl" />
+    <EmbeddedResource Include="Features\Rendering\Textures\rock.png" />
   </ItemGroup>
 
   <ItemGroup>

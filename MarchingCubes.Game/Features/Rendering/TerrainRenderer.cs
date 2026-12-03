@@ -24,6 +24,8 @@ public sealed class TerrainRenderer : IDisposable
     Material _wireMaterial;
     Material _decalMaterial;
     Material _colorMaterial;
+    Texture2D _rock;
+    int _rockLoc = -1;
     readonly List<GpuMesh> _oreMeshes = new();
     object? _uploadedOre;
     int _uploadedOreCount;
@@ -95,11 +97,18 @@ public sealed class TerrainRenderer : IDisposable
         _headlampRangeLoc = Raylib.GetShaderLocation(_lit, "headlampRange");
         _headlampEnabledLoc = Raylib.GetShaderLocation(_lit, "headlampEnabled");
 
+        _rock = LoadRock();
+        _rockLoc = Raylib.GetShaderLocation(_lit, "texture0");
+        unsafe
+        {
+            _lit.Locs[(int)ShaderLocationIndex.MapAlbedo] = _rockLoc;
+        }
         _litMaterial = Raylib.LoadMaterialDefault();
         _wireMaterial = Raylib.LoadMaterialDefault();
         _decalMaterial = Raylib.LoadMaterialDefault();
         _colorMaterial = Raylib.LoadMaterialDefault();
         _litMaterial.Shader = _lit;
+        Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Albedo, _rock);
         _wireMaterial.Shader = _wire;
         _decalMaterial.Shader = _decal;
         _colorMaterial.Shader = _color;
@@ -159,6 +168,8 @@ public sealed class TerrainRenderer : IDisposable
 
         ApplySun();
         ApplyHeadlamp(camera);
+        if (_rockLoc >= 0)
+            Raylib.SetShaderValueTexture(_lit, _rockLoc, _rock);
         MeshDebugView view = octree.Params.DebugView;
         if (view != MeshDebugView.Wireframe)
             octree.Draw(_litMaterial);
@@ -234,6 +245,7 @@ public sealed class TerrainRenderer : IDisposable
         Raylib.UnloadShader(_sky);
         Raylib.UnloadShader(_decal);
         Raylib.UnloadShader(_color);
+        Raylib.UnloadTexture(_rock);
         foreach (GpuMesh mesh in _oreMeshes)
             mesh.Dispose();
         _oreMeshes.Clear();
@@ -318,6 +330,21 @@ public sealed class TerrainRenderer : IDisposable
     static Shader LoadWeb(string vertexName, string fragmentName) =>
         Raylib.LoadShaderFromMemory(Read(vertexName), Read(fragmentName));
 
+    static Texture2D LoadRock()
+    {
+        byte[] bytes = ReadBytes("rock.png");
+        Image image = Raylib.LoadImageFromMemory(".png", bytes);
+        if (image.Width < 2 || image.Height < 2)
+            throw new InvalidOperationException($"Rock texture failed to decode ({image.Width}x{image.Height}).");
+        Texture2D texture = Raylib.LoadTextureFromImage(image);
+        Raylib.UnloadImage(image);
+        if (texture.Id == 0)
+            throw new InvalidOperationException("Rock texture failed to upload.");
+        Raylib.SetTextureFilter(texture, TextureFilter.Bilinear);
+        Raylib.SetTextureWrap(texture, TextureWrap.Clamp);
+        return texture;
+    }
+
     static string Read(string name)
     {
         string resource = "MarchingCubes.Features.Rendering.Shaders." + name;
@@ -327,5 +354,17 @@ public sealed class TerrainRenderer : IDisposable
             throw new InvalidOperationException($"Missing shader resource '{resource}'.");
         using var reader = new StreamReader(stream, Encoding.UTF8);
         return reader.ReadToEnd();
+    }
+
+    static byte[] ReadBytes(string name)
+    {
+        string resource = "MarchingCubes.Features.Rendering.Textures." + name;
+        Assembly asm = typeof(TerrainRenderer).Assembly;
+        using Stream? stream = asm.GetManifestResourceStream(resource);
+        if (stream is null)
+            throw new InvalidOperationException($"Missing texture resource '{resource}'.");
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        return buffer.ToArray();
     }
 }
