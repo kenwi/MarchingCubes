@@ -25,7 +25,13 @@ public sealed class TerrainRenderer : IDisposable
     Material _decalMaterial;
     Material _colorMaterial;
     Texture2D _rock;
+    Texture2D _dirt;
+    Texture2D _gold;
+    Texture2D _silver;
     int _rockLoc = -1;
+    int _dirtLoc = -1;
+    int _goldLoc = -1;
+    int _silverLoc = -1;
     readonly List<GpuMesh> _oreMeshes = new();
     object? _uploadedOre;
     int _uploadedOreCount;
@@ -97,11 +103,20 @@ public sealed class TerrainRenderer : IDisposable
         _headlampRangeLoc = Raylib.GetShaderLocation(_lit, "headlampRange");
         _headlampEnabledLoc = Raylib.GetShaderLocation(_lit, "headlampEnabled");
 
-        _rock = LoadRock();
+        _rock = LoadPng("rock.png");
+        _dirt = LoadPng("dirt.png");
+        _gold = LoadPng("gold.png");
+        _silver = LoadPng("silver.png");
         _rockLoc = Raylib.GetShaderLocation(_lit, "texture0");
+        _dirtLoc = Raylib.GetShaderLocation(_lit, "texture1");
+        _goldLoc = Raylib.GetShaderLocation(_lit, "texture2");
+        _silverLoc = Raylib.GetShaderLocation(_lit, "texture3");
         unsafe
         {
             _lit.Locs[(int)ShaderLocationIndex.MapAlbedo] = _rockLoc;
+            _lit.Locs[(int)ShaderLocationIndex.MapMetalness] = _dirtLoc;
+            _lit.Locs[(int)ShaderLocationIndex.MapNormal] = _goldLoc;
+            _lit.Locs[(int)ShaderLocationIndex.MapRoughness] = _silverLoc;
         }
         _litMaterial = Raylib.LoadMaterialDefault();
         _wireMaterial = Raylib.LoadMaterialDefault();
@@ -109,6 +124,9 @@ public sealed class TerrainRenderer : IDisposable
         _colorMaterial = Raylib.LoadMaterialDefault();
         _litMaterial.Shader = _lit;
         Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Albedo, _rock);
+        Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Metalness, _dirt);
+        Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Normal, _gold);
+        Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Roughness, _silver);
         _wireMaterial.Shader = _wire;
         _decalMaterial.Shader = _decal;
         _colorMaterial.Shader = _color;
@@ -170,6 +188,12 @@ public sealed class TerrainRenderer : IDisposable
         ApplyHeadlamp(camera);
         if (_rockLoc >= 0)
             Raylib.SetShaderValueTexture(_lit, _rockLoc, _rock);
+        if (_dirtLoc >= 0)
+            Raylib.SetShaderValueTexture(_lit, _dirtLoc, _dirt);
+        if (_goldLoc >= 0)
+            Raylib.SetShaderValueTexture(_lit, _goldLoc, _gold);
+        if (_silverLoc >= 0)
+            Raylib.SetShaderValueTexture(_lit, _silverLoc, _silver);
         MeshDebugView view = octree.Params.DebugView;
         if (view != MeshDebugView.Wireframe)
             octree.Draw(_litMaterial);
@@ -246,6 +270,9 @@ public sealed class TerrainRenderer : IDisposable
         Raylib.UnloadShader(_decal);
         Raylib.UnloadShader(_color);
         Raylib.UnloadTexture(_rock);
+        Raylib.UnloadTexture(_dirt);
+        Raylib.UnloadTexture(_gold);
+        Raylib.UnloadTexture(_silver);
         foreach (GpuMesh mesh in _oreMeshes)
             mesh.Dispose();
         _oreMeshes.Clear();
@@ -278,6 +305,10 @@ public sealed class TerrainRenderer : IDisposable
         shader.Locs[(int)ShaderLocationIndex.MatrixMvp] = Raylib.GetShaderLocation(shader, "mvp");
         if (!lit)
             return;
+        shader.Locs[(int)ShaderLocationIndex.VertexTexcoord01] =
+            Raylib.GetShaderLocationAttrib(shader, "vertexTexCoord");
+        shader.Locs[(int)ShaderLocationIndex.VertexTexcoord02] =
+            Raylib.GetShaderLocationAttrib(shader, "vertexTexCoord2");
         shader.Locs[(int)ShaderLocationIndex.VertexNormal] =
             Raylib.GetShaderLocationAttrib(shader, "vertexNormal");
         shader.Locs[(int)ShaderLocationIndex.VertexColor] =
@@ -330,16 +361,16 @@ public sealed class TerrainRenderer : IDisposable
     static Shader LoadWeb(string vertexName, string fragmentName) =>
         Raylib.LoadShaderFromMemory(Read(vertexName), Read(fragmentName));
 
-    static Texture2D LoadRock()
+    static Texture2D LoadPng(string name)
     {
-        byte[] bytes = ReadBytes("rock.png");
+        byte[] bytes = ReadBytes(name);
         Image image = Raylib.LoadImageFromMemory(".png", bytes);
         if (image.Width < 2 || image.Height < 2)
-            throw new InvalidOperationException($"Rock texture failed to decode ({image.Width}x{image.Height}).");
+            throw new InvalidOperationException($"Texture {name} failed to decode ({image.Width}x{image.Height}).");
         Texture2D texture = Raylib.LoadTextureFromImage(image);
         Raylib.UnloadImage(image);
         if (texture.Id == 0)
-            throw new InvalidOperationException("Rock texture failed to upload.");
+            throw new InvalidOperationException($"Texture {name} failed to upload.");
         Raylib.SetTextureFilter(texture, TextureFilter.Bilinear);
         Raylib.SetTextureWrap(texture, TextureWrap.Clamp);
         return texture;

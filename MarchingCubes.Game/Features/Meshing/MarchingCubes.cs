@@ -21,6 +21,8 @@ public sealed class MarchingCubesMesher
     readonly float[] _positions = new float[MaxVertices * 3];
     readonly float[] _normals = new float[MaxVertices * 3];
     readonly byte[] _colors = new byte[MaxVertices * 4];
+    readonly float[] _texcoords = new float[MaxVertices * 2];
+    readonly float[] _texcoords2 = new float[MaxVertices * 2];
     readonly ushort[] _indices = new ushort[MaxIndices];
     readonly int[] _xEdges = new int[EdgeCount];
     readonly int[] _yEdges = new int[EdgeCount];
@@ -208,25 +210,35 @@ public sealed class MarchingCubesMesher
         bool hasGround = TryDepthBelowGround(position, out float depth);
         bool turf = hasGround && open > 0f && up > 0.35f && depth < 0.55f;
         Vector3 color;
-        float rockMask;
+        float rockMask = 0f;
+        float dirtMask = 0f;
+        float goldMask = 0f;
+        float silverMask = 0f;
         if (!hasGround)
         {
             float grassWeight = up * open;
             color = Vector3.Lerp(Vector3.Lerp(rock, grass, grassWeight), snowColor, snow);
-            rockMask = 0f;
         }
         else if (turf)
         {
             color = Vector3.Lerp(Vector3.Lerp(rock, grass, up), snowColor, snow);
-            rockMask = 0f;
         }
         else
         {
             OreKind ore = OreField.At(position, position.Y + depth);
-            if (ore != OreKind.None)
+            if (ore == OreKind.Gold)
             {
                 color = OreField.Color(ore);
-                rockMask = 0f;
+                goldMask = 1f;
+            }
+            else if (ore == OreKind.Silver)
+            {
+                color = OreField.Color(ore);
+                silverMask = 1f;
+            }
+            else if (ore != OreKind.None)
+            {
+                color = OreField.Color(ore);
             }
             else
             {
@@ -234,6 +246,7 @@ public sealed class MarchingCubesMesher
                 float rockBlend = Math.Clamp((depth - 1.75f) / 0.5f, 0f, 1f);
                 color = Vector3.Lerp(soil, rock, rockBlend);
                 rockMask = rockBlend;
+                dirtMask = 1f - rockBlend;
             }
         }
         int c = v * 4;
@@ -241,6 +254,10 @@ public sealed class MarchingCubesMesher
         _colors[c + 1] = (byte)(color.Y * 255f);
         _colors[c + 2] = (byte)(color.Z * 255f);
         _colors[c + 3] = (byte)(rockMask * 255f);
+        _texcoords[v * 2] = dirtMask;
+        _texcoords[v * 2 + 1] = goldMask;
+        _texcoords2[v * 2] = silverMask;
+        _texcoords2[v * 2 + 1] = 0f;
         return v;
     }
 
@@ -406,12 +423,16 @@ public sealed class MarchingCubesMesher
         var positions = new float[_vertexCount * 3];
         var normals = new float[_vertexCount * 3];
         var colors = new byte[_vertexCount * 4];
+        var texcoords = new float[_vertexCount * 2];
+        var texcoords2 = new float[_vertexCount * 2];
         var indices = new ushort[_indexCount];
         _positions.AsSpan(0, positions.Length).CopyTo(positions);
         _normals.AsSpan(0, normals.Length).CopyTo(normals);
         _colors.AsSpan(0, colors.Length).CopyTo(colors);
+        _texcoords.AsSpan(0, texcoords.Length).CopyTo(texcoords);
+        _texcoords2.AsSpan(0, texcoords2.Length).CopyTo(texcoords2);
         _indices.AsSpan(0, _indexCount).CopyTo(indices);
-        return new MeshData(positions, normals, colors, indices, _vertexCount, _indexCount);
+        return new MeshData(positions, normals, colors, indices, _vertexCount, _indexCount, texcoords, texcoords2);
     }
 
     static bool OnPlane(float value, float plane) => MathF.Abs(value - plane) < 0.02f;

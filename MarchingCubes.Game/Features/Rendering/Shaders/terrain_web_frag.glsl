@@ -1,6 +1,8 @@
 precision mediump float;
 varying vec3 fragNormal;
 varying vec4 fragColor;
+varying vec2 fragTex;
+varying vec2 fragTex2;
 varying vec3 fragPosition;
 uniform vec3 sunDirection;
 uniform vec3 sunColor;
@@ -11,6 +13,9 @@ uniform vec3 headlampColor;
 uniform float headlampRange;
 uniform float headlampEnabled;
 uniform sampler2D texture0;
+uniform sampler2D texture1;
+uniform sampler2D texture2;
+uniform sampler2D texture3;
 
 vec2 hash22(vec2 p)
 {
@@ -19,37 +24,57 @@ vec2 hash22(vec2 p)
     return fract((p3.xx + p3.yz) * p3.zy);
 }
 
-vec3 rockCell(vec2 cell, vec2 local)
+vec2 tileUv(vec2 cell, vec2 local)
 {
     vec2 h = hash22(cell);
-    vec2 uv = clamp(0.5 + local * 0.34 + (h - 0.5) * 0.16, 0.04, 0.96);
-    return texture2D(texture0, uv).rgb;
+    return clamp(0.5 + local * 0.34 + (h - 0.5) * 0.16, 0.04, 0.96);
 }
 
-vec3 rockPlane(vec2 uv)
+vec3 sampleMap(int mapId, vec2 uv)
+{
+    vec3 rock = texture2D(texture0, uv).rgb;
+    vec3 dirt = texture2D(texture1, uv).rgb;
+    vec3 gold = texture2D(texture2, uv).rgb;
+    vec3 silver = texture2D(texture3, uv).rgb;
+    if (mapId == 1) return dirt;
+    if (mapId == 2) return gold;
+    if (mapId == 3) return silver;
+    return rock;
+}
+
+vec3 plane(vec2 uv, int mapId)
 {
     vec2 p = uv * 0.22;
     vec2 base = floor(p - 0.5);
     vec2 f = fract(p - 0.5);
     vec2 s = f * f * (3.0 - 2.0 * f);
-    return rockCell(base, f) * (1.0 - s.x) * (1.0 - s.y)
-        + rockCell(base + vec2(1.0, 0.0), f - vec2(1.0, 0.0)) * s.x * (1.0 - s.y)
-        + rockCell(base + vec2(0.0, 1.0), f - vec2(0.0, 1.0)) * (1.0 - s.x) * s.y
-        + rockCell(base + vec2(1.0, 1.0), f - vec2(1.0, 1.0)) * s.x * s.y;
+    return sampleMap(mapId, tileUv(base, f)) * (1.0 - s.x) * (1.0 - s.y)
+        + sampleMap(mapId, tileUv(base + vec2(1.0, 0.0), f - vec2(1.0, 0.0))) * s.x * (1.0 - s.y)
+        + sampleMap(mapId, tileUv(base + vec2(0.0, 1.0), f - vec2(0.0, 1.0))) * (1.0 - s.x) * s.y
+        + sampleMap(mapId, tileUv(base + vec2(1.0, 1.0), f - vec2(1.0, 1.0))) * s.x * s.y;
 }
 
-vec3 rockAlbedo(vec3 position, vec3 normal)
+vec3 project(int mapId, vec3 position, vec3 normal)
 {
     vec3 w = abs(normal);
     w = w * w * w * w;
     w /= w.x + w.y + w.z;
-    return rockPlane(position.zy) * w.x + rockPlane(position.xz) * w.y + rockPlane(position.xy) * w.z;
+    return plane(position.zy, mapId) * w.x + plane(position.xz, mapId) * w.y + plane(position.xy, mapId) * w.z;
 }
 
 void main()
 {
     vec3 n = normalize(fragNormal);
-    vec3 albedo = mix(fragColor.rgb, rockAlbedo(fragPosition, n), fragColor.a);
+    float rockW = clamp(fragColor.a, 0.0, 1.0);
+    float dirtW = clamp(fragTex.x, 0.0, 1.0);
+    float goldW = clamp(fragTex.y, 0.0, 1.0);
+    float silverW = clamp(fragTex2.x, 0.0, 1.0);
+    float plain = clamp(1.0 - rockW - dirtW - goldW - silverW, 0.0, 1.0);
+    vec3 albedo = fragColor.rgb * plain
+        + project(0, fragPosition, n) * rockW
+        + project(1, fragPosition, n) * dirtW
+        + project(2, fragPosition, n) * goldW
+        + project(3, fragPosition, n) * silverW;
     float ndl = max(dot(n, normalize(sunDirection)), 0.0);
     vec3 toLight = cameraPosition - fragPosition;
     float dist = length(toLight);

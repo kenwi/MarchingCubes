@@ -9,7 +9,10 @@ public sealed class MeshData
     public int VertexCount { get; }
     public int IndexCount { get; }
 
-    public MeshData(float[] positions, float[] normals, byte[] colors, ushort[] indices, int vertexCount, int indexCount)
+    public float[]? Texcoords { get; }
+    public float[]? Texcoords2 { get; }
+
+    public MeshData(float[] positions, float[] normals, byte[] colors, ushort[] indices, int vertexCount, int indexCount, float[]? texcoords = null, float[]? texcoords2 = null)
     {
         Positions = positions;
         Normals = normals;
@@ -17,6 +20,8 @@ public sealed class MeshData
         Indices = indices;
         VertexCount = vertexCount;
         IndexCount = indexCount;
+        Texcoords = texcoords;
+        Texcoords2 = texcoords2;
     }
 
     public static MeshData Empty { get; } = new([], [], [], [], 0, 0);

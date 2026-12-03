@@ -21,11 +21,19 @@ public sealed class GpuMesh : IDisposable
         mesh.AllocNormals();
         mesh.AllocColors();
         mesh.AllocIndices();
+        if (data.Texcoords is { Length: > 0 })
+            mesh.AllocTexCoords();
+        if (data.Texcoords2 is { Length: > 0 })
+            mesh.AllocTexCoords2();
 
         data.Positions.CopyTo(mesh.VerticesAs<float>());
         data.Normals.CopyTo(mesh.NormalsAs<float>());
         data.Colors.CopyTo(mesh.ColorsAs<byte>());
         data.Indices.CopyTo(mesh.IndicesAs<ushort>());
+        if (data.Texcoords is { Length: > 0 })
+            data.Texcoords.CopyTo(mesh.TexCoordsAs<float>());
+        if (data.Texcoords2 is { Length: > 0 })
+            data.Texcoords2.CopyTo(mesh.TexCoords2As<float>());
 
         Raylib.UploadMesh(ref mesh, false);
         _mesh = mesh;
