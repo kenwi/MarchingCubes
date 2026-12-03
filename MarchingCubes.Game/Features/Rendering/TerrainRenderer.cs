@@ -4,7 +4,6 @@ using System.Text;
 using MarchingCubes.Features.Camera;
 using MarchingCubes.Features.Meshing;
 using MarchingCubes.Features.Octree;
-using MarchingCubes.Features.Terrain;
 using Raylib_cs;
 
 namespace MarchingCubes.Features.Rendering;
@@ -26,7 +25,8 @@ public sealed class TerrainRenderer : IDisposable
     Material _decalMaterial;
     Material _colorMaterial;
     readonly List<GpuMesh> _oreMeshes = new();
-    OreSurvey? _uploadedOre;
+    object? _uploadedOre;
+    int _uploadedOreCount;
     int _sunDirLoc = -1;
     int _sunColorLoc = -1;
     int _ambientLoc = -1;
@@ -200,24 +200,25 @@ public sealed class TerrainRenderer : IDisposable
         Rlgl.EnableDepthMask();
     }
 
-    public void DrawOre(OreSurvey survey)
+    public void DrawOre(object source, IReadOnlyList<MeshData> meshes)
     {
         if (!_ready)
             return;
 
-        if (_uploadedOre != survey)
+        if (_uploadedOre != source || _uploadedOreCount != meshes.Count)
         {
             foreach (GpuMesh mesh in _oreMeshes)
                 mesh.Dispose();
             _oreMeshes.Clear();
-            foreach (MeshData data in survey.Meshes)
+            for (int i = 0; i < meshes.Count; i++)
             {
                 var mesh = new GpuMesh();
-                mesh.Upload(data);
+                mesh.Upload(meshes[i]);
                 _oreMeshes.Add(mesh);
             }
 
-            _uploadedOre = survey;
+            _uploadedOre = source;
+            _uploadedOreCount = meshes.Count;
         }
 
         for (int i = 0; i < _oreMeshes.Count; i++)

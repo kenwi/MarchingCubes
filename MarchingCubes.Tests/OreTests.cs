@@ -13,11 +13,11 @@ public class OreTests
         const float ground = 40f;
         int gold = 0;
         int silver = 0;
-        for (int z = 0; z < 128; z++)
+        for (int z = 0; z < DensityVolume.Extent; z++)
         {
             for (int y = 0; y < 40; y++)
             {
-                for (int x = 0; x < 128; x++)
+                for (int x = 0; x < DensityVolume.Extent; x++)
                 {
                     var kind = OreField.At(new Vector3(x, y, z), ground);
                     if (ground - y < OreField.RockDepth)
@@ -76,21 +76,22 @@ public class OreTests
 
         int red = 0;
         int blue = 0;
-        int count = 0;
+        float nearest = float.MaxValue;
         var spot = new Vector3(x, y - 0.35f, z);
         for (int i = 0; i < mesh.VertexCount; i++)
         {
             var position = new Vector3(mesh.Positions[i * 3], mesh.Positions[i * 3 + 1], mesh.Positions[i * 3 + 2]);
-            if (Vector3.Distance(position, spot) > 1.2f)
+            float distance = Vector3.Distance(position, spot);
+            if (distance > 1.2f || distance >= nearest)
                 continue;
-            red += mesh.Colors[i * 4];
-            blue += mesh.Colors[i * 4 + 2];
-            count++;
+            nearest = distance;
+            red = mesh.Colors[i * 4];
+            blue = mesh.Colors[i * 4 + 2];
         }
 
-        Assert.True(count > 0);
-        Assert.True(red / count > 200);
-        Assert.True(blue / count < 120);
+        Assert.True(nearest < float.MaxValue);
+        Assert.True(red > 200);
+        Assert.True(blue < 120);
     }
 
     [Fact]
@@ -102,9 +103,29 @@ public class OreTests
         survey.Build(volume);
 
         Assert.True(survey.Gold > 0);
-        Assert.True(survey.Silver > 0);
+        Assert.True(survey.Silver > survey.Gold);
         Assert.True(survey.Meshes.Count > 0);
         Assert.True(survey.Meshes[0].VertexCount >= 8);
+    }
+
+    [Fact]
+    public void MarchingCubesTracesTheOreSet()
+    {
+        var volume = new DensityVolume();
+        volume.FillPlane(40f);
+        Assert.True(TryFind(volume, OreKind.Gold, out int x, out int y, out int z));
+
+        MeshData mesh = new OreSurface().Polygonize(volume, x / 16 * 16, y / 16 * 16, z / 16 * 16);
+        Assert.True(mesh.VertexCount >= 3);
+
+        bool gold = false;
+        for (int i = 0; i < mesh.VertexCount; i++)
+        {
+            if (mesh.Colors[i * 4] > 200 && mesh.Colors[i * 4 + 2] < 120)
+                gold = true;
+        }
+
+        Assert.True(gold);
     }
 
     static bool TryFind(DensityVolume volume, OreKind kind, out int x, out int y, out int z)

@@ -40,6 +40,7 @@ The desktop host opens a 1280x720 window. The web host prints its URL when the d
 | 5, 6 | Sphere and box. Click adds, Shift+click carves |
 | L | Toggle the headlamp on the active camera |
 | O | Hide the ground and show only gold and silver, with an estimate of each deposit |
+| M | While veins are showing, mesh that ore with marching cubes instead of cubes |
 | V | Solid, wireframe, or overlay |
 | H | Show or hide the panels |
 | F | Fullscreen |

@@ -21,6 +21,7 @@ public sealed class MarchingCubesGame : GameBase
 {
     readonly DensityVolume _volume = new();
     readonly OreSurvey _ore = new();
+    readonly OreSurface _oreSurface = new();
     readonly PhysicsFeature _physics = new();
     readonly CameraFeature _camera = new();
     readonly EditingFeature _editing = new();
@@ -67,6 +68,8 @@ public sealed class MarchingCubesGame : GameBase
             _camera.ToggleHeadlamp();
         if (Raylib.IsKeyPressed(KeyboardKey.O))
             _camera.ToggleOreOnly();
+        if (Raylib.IsKeyPressed(KeyboardKey.M))
+            _camera.ToggleOreMesh();
 
         _editing.HandleKeys();
 
@@ -100,6 +103,8 @@ public sealed class MarchingCubesGame : GameBase
         _octree.Update(_camera.Position);
         if (_camera.OreOnly)
             _ore.Ensure(_volume);
+        if (_camera.OreOnly && _camera.OreMesh)
+            _oreSurface.Step(_volume, 48);
     }
 
     public override void Draw()
@@ -112,8 +117,10 @@ public sealed class MarchingCubesGame : GameBase
         _renderer.DrawSky(width, height, _camera, _octree.Params.DebugView);
         Rlgl.SetClipPlanes(0.08f, 4000f);
         Raylib.BeginMode3D(_camera.View);
-        if (_camera.OreOnly)
-            _renderer.DrawOre(_ore);
+        if (_camera.OreOnly && _camera.OreMesh && _oreSurface.IsComplete)
+            _renderer.DrawOre(_oreSurface, _oreSurface.Meshes);
+        else if (_camera.OreOnly)
+            _renderer.DrawOre(_ore, _ore.Meshes);
         else
             _renderer.Draw(_octree, _camera);
         if (!_camera.OreOnly && _editing.HasHit)
@@ -199,7 +206,7 @@ public sealed class MarchingCubesGame : GameBase
         string line =
             $"{_camera.Mode}   {_editing.Tool}   r {_editing.Radius.ToString("0.0", CultureInfo.InvariantCulture)}"
             + $"   leaves {_octree.ActiveLeaves}   tris {_octree.TriangleCount}"
-            + $"   queue {_octree.QueuedRemesh}   H panels  Tab camera  V view  L lamp  {(_camera.RollEnabled ? "Q/E roll" : "roll off")}  X level";
+            + $"   queue {_octree.QueuedRemesh}   H panels  Tab camera  V view  L lamp  M mesh  {(_camera.RollEnabled ? "Q/E roll" : "roll off")}  X level";
         Raylib.DrawText(line, 16, height - 28, 16, new Color(16, 18, 22, 230));
         Raylib.DrawText($"Gold {_volume.GoldCollected}", 16, height - 52, 18, new Color(230, 190, 70, 255));
         Raylib.DrawText($"Silver {_volume.SilverCollected}", 150, height - 52, 18, new Color(198, 204, 214, 255));
@@ -207,6 +214,8 @@ public sealed class MarchingCubesGame : GameBase
         {
             Raylib.DrawText($"Gold in ground ~ {_ore.Gold}", 16, height - 76, 18, new Color(230, 190, 70, 255));
             Raylib.DrawText($"Silver in ground ~ {_ore.Silver}", 280, height - 76, 18, new Color(198, 204, 214, 255));
+            if (_camera.OreMesh && !_oreSurface.IsComplete)
+                Raylib.DrawText($"Meshing veins {_oreSurface.ChunksDone} / {OreSurface.ChunkCount}", 16, height - 100, 18, new Color(210, 214, 220, 255));
         }
         _ = width;
     }

@@ -29,15 +29,32 @@ public static class OreField
         if (ground - position.Y < RockDepth)
             return OreKind.None;
 
-        float gold = PerlinNoise.Sample(position.X * 0.022f, position.Y * 0.022f, position.Z * 0.022f);
-        if (MathF.Abs(gold) < 0.018f)
+        // A thin sheet, and only where a slower field is high, so most of the rock stays bare.
+        // Silver's region is wider, so a deposit holds more silver than gold.
+        if (Vein(position, 0.10f, 0.025f, 11f, 4f, 7f, 0.030f, 0.018f, 3f, 9f, 1f, 0.42f))
             return OreKind.Gold;
-
-        float silver = PerlinNoise.Sample(position.X * 0.026f + 80f, position.Y * 0.026f + 40f, position.Z * 0.026f + 60f);
-        if (MathF.Abs(silver) < 0.016f)
+        if (Vein(position, 0.08f, 0.020f, 60f, 5f, 22f, 0.030f, 0.015f, 33f, 7f, 9f, 0.36f))
             return OreKind.Silver;
 
         return OreKind.None;
+    }
+
+    static bool Vein(
+        Vector3 p,
+        float freq,
+        float verticalFreq,
+        float ox, float oy, float oz,
+        float band,
+        float regionFreq,
+        float rx, float ry, float rz,
+        float gate)
+    {
+        float sheet = PerlinNoise.Sample(p.X * freq + ox, p.Y * verticalFreq + oy, p.Z * freq + oz);
+        if (MathF.Abs(sheet) >= band)
+            return false;
+
+        float region = PerlinNoise.Sample(p.X * regionFreq + rx, p.Y * regionFreq * 0.4f + ry, p.Z * regionFreq + rz);
+        return region > gate;
     }
 
     public static Vector3 Color(OreKind kind) => kind switch

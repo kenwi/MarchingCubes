@@ -28,6 +28,8 @@ public sealed class CameraFeature
 
     public bool OreOnly { get; private set; }
 
+    public bool OreMesh { get; private set; }
+
     public Vector3 Position => Mode == CameraMode.FirstPerson ? _body : _fly.Pose.Position;
 
     public Vector3 Forward
@@ -114,6 +116,8 @@ public sealed class CameraFeature
     public void ToggleHeadlamp() => HeadlampEnabled = !HeadlampEnabled;
 
     public void ToggleOreOnly() => OreOnly = !OreOnly;
+
+    public void ToggleOreMesh() => OreMesh = !OreMesh;
 
     public void SetRollEnabled(bool enabled)
     {

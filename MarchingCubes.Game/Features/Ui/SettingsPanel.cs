@@ -74,6 +74,11 @@ public sealed class SettingsPanel
         if (pressed && UiWidgets.Contains(ore, mouse))
             camera.ToggleOreOnly();
 
+        y += 40;
+        var surface = new Rectangle(x, y, inner, 32);
+        if (pressed && UiWidgets.Contains(surface, mouse))
+            camera.ToggleOreMesh();
+
         y += 44;
         OctreeParams parms = octree.Params;
         var enable = new Rectangle(x, y, inner, 32);
@@ -133,6 +138,9 @@ public sealed class SettingsPanel
         y += 40;
         UiWidgets.Button(new Rectangle(x, y, inner, 32), camera.OreOnly ? "Veins only  on" : "Veins only  off", camera.OreOnly, default, false);
 
+        y += 40;
+        UiWidgets.Button(new Rectangle(x, y, inner, 32), camera.OreMesh ? "Vein surface  on" : "Vein surface  off", camera.OreMesh, default, false);
+
         y += 44;
         OctreeParams parms = octree.Params;
         UiWidgets.Button(new Rectangle(x, y, inner, 32), parms.Enabled ? "Octree LOD  on" : "Octree LOD  off", parms.Enabled, default, false);
@@ -175,5 +183,5 @@ public sealed class SettingsPanel
     static Rectangle ToggleRect(int screenWidth) => new(screenWidth - Margin - 108, Margin, 108, 28);
 
     static Rectangle PanelRect(int screenWidth, int screenHeight) =>
-        new(screenWidth - Margin - Width, Margin, Width, Math.Min(740, screenHeight - Margin * 2));
+        new(screenWidth - Margin - Width, Margin, Width, Math.Min(780, screenHeight - Margin * 2));
 }
