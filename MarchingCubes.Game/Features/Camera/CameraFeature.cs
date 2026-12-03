@@ -22,9 +22,9 @@ public sealed class CameraFeature
 
     public CameraMode Mode { get; private set; } = CameraMode.Fly;
 
-    public bool RollEnabled { get; private set; } = true;
+    public bool RollEnabled { get; private set; } = false;
 
-    public bool HeadlampEnabled { get; private set; }
+    public bool HeadlampEnabled { get; private set; } = true;
 
     public bool OreOnly { get; private set; }
 
