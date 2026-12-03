@@ -4,6 +4,7 @@ using MarchingCubes.Features.Editing;
 using CameraFeature = MarchingCubes.Features.Camera.CameraFeature;
 using CameraMode = MarchingCubes.Features.Camera.CameraMode;
 using MarchingCubes.Features.Octree;
+using MarchingCubes.Features.Physics;
 using MarchingCubes.Features.Rendering;
 using MarchingCubes.Features.Terrain;
 using MarchingCubes.Features.Ui;
@@ -19,6 +20,7 @@ namespace MarchingCubes.App;
 public sealed class MarchingCubesGame : GameBase
 {
     readonly DensityVolume _volume = new();
+    readonly PhysicsFeature _physics = new();
     readonly CameraFeature _camera = new();
     readonly EditingFeature _editing = new();
     readonly OctreeFeature _octree = new();
@@ -32,6 +34,7 @@ public sealed class MarchingCubesGame : GameBase
     {
         _volume.SeedTerrain();
         _camera.PlaceInitial();
+        _physics.Load(Context.IsBrowser, _volume);
         _renderer.Load(Context.IsBrowser);
         _octree.Load(_volume, _camera.Position);
         Context.Log.Info($"MarchingCubes ready (browser={Context.IsBrowser}, tris={_octree.TriangleCount})");
@@ -79,12 +82,15 @@ public sealed class MarchingCubesGame : GameBase
             _editing.AdjustRadius(Raylib.GetMouseWheelMove());
 
         bool captured = _camera.HandlePointer(overUi, Context.MouseCapture);
-        _camera.Update(deltaTime, _volume, overUi, Context.MouseCapture);
+        _camera.Update(deltaTime, _volume, _physics, overUi, Context.MouseCapture);
 
         Ray aim = AimRay(width, height, captured);
         SampleAabb? edited = _editing.Apply(_volume, aim, _camera.Mode, captured, overUi, deltaTime);
         if (edited is SampleAabb box)
+        {
             _octree.MarkEdited(box.X0, box.Y0, box.Z0, box.X1, box.Y1, box.Z1);
+            _physics.MarkEdited(box.X0, box.Y0, box.Z0, box.X1, box.Y1, box.Z1);
+        }
 
         _octree.Update(_camera.Position);
     }
@@ -134,6 +140,7 @@ public sealed class MarchingCubesGame : GameBase
     public override void Dispose()
     {
         _octree.Dispose();
+        _physics.Dispose();
         _renderer.Dispose();
     }
 
@@ -182,7 +189,7 @@ public sealed class MarchingCubesGame : GameBase
         string line =
             $"{_camera.Mode}   {_editing.Tool}   r {_editing.Radius.ToString("0.0", CultureInfo.InvariantCulture)}"
             + $"   leaves {_octree.ActiveLeaves}   tris {_octree.TriangleCount}"
-            + $"   queue {_octree.QueuedRemesh}   H panels  Tab camera  V view  Q/E roll  X level";
+            + $"   queue {_octree.QueuedRemesh}   H panels  Tab camera  V view  {(_camera.RollEnabled ? "Q/E roll" : "roll off")}  X level";
         Raylib.DrawText(line, 16, height - 28, 16, new Color(16, 18, 22, 230));
         _ = width;
     }

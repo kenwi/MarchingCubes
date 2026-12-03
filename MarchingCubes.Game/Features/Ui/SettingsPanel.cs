@@ -59,7 +59,12 @@ public sealed class SettingsPanel
         if (pressed && UiWidgets.Contains(person, mouse))
             camera.SetMode(CameraMode.FirstPerson, volume);
 
-        y += 46;
+        y += 40;
+        var roll = new Rectangle(x, y, inner, 32);
+        if (pressed && UiWidgets.Contains(roll, mouse))
+            camera.SetRollEnabled(!camera.RollEnabled);
+
+        y += 44;
         OctreeParams parms = octree.Params;
         var enable = new Rectangle(x, y, inner, 32);
         if (pressed && UiWidgets.Contains(enable, mouse))
@@ -109,7 +114,10 @@ public sealed class SettingsPanel
         UiWidgets.Button(new Rectangle(x, y, inner * 0.48f, 32), "6DOF", camera.Mode == CameraMode.Fly, default, false);
         UiWidgets.Button(new Rectangle(x + inner * 0.52f, y, inner * 0.48f, 32), "First person", camera.Mode == CameraMode.FirstPerson, default, false);
 
-        y += 46;
+        y += 40;
+        UiWidgets.Button(new Rectangle(x, y, inner, 32), camera.RollEnabled ? "Roll  on" : "Roll  off", camera.RollEnabled, default, false);
+
+        y += 44;
         OctreeParams parms = octree.Params;
         UiWidgets.Button(new Rectangle(x, y, inner, 32), parms.Enabled ? "Octree LOD  on" : "Octree LOD  off", parms.Enabled, default, false);
 
@@ -151,5 +159,5 @@ public sealed class SettingsPanel
     static Rectangle ToggleRect(int screenWidth) => new(screenWidth - Margin - 108, Margin, 108, 28);
 
     static Rectangle PanelRect(int screenWidth, int screenHeight) =>
-        new(screenWidth - Margin - Width, Margin, Width, Math.Min(680, screenHeight - Margin * 2));
+        new(screenWidth - Margin - Width, Margin, Width, Math.Min(740, screenHeight - Margin * 2));
 }

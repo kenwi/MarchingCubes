@@ -3,4 +3,6 @@
   <Project Path="MarchingCubes.Web/MarchingCubes.Web.csproj" />
   <Project Path="MarchingCubes.Desktop/MarchingCubes.Desktop.csproj" />
   <Project Path="MarchingCubes.Tests/MarchingCubes.Tests.csproj" />
+  <Project Path="extern/box3d/Box3D.csproj" />
+  <Project Path="extern/box3d/Box3D.Interop.csproj" />
 </Solution>

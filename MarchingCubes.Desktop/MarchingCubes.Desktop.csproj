@@ -13,5 +13,6 @@
   </ItemGroup>
 
   <Import Project="..\Assets.props" />
+  <Import Project="..\extern\box3d\Box3D.Native.props" />
 
 </Project>

@@ -13,6 +13,7 @@
   <ItemGroup>
     <PackageReference Include="Rayforge.Core" />
     <PackageReference Include="Raylib-cs" />
+    <ProjectReference Include="..\extern\box3d\Box3D.csproj" />
   </ItemGroup>
 
 </Project>

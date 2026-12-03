@@ -46,6 +46,16 @@ public readonly record struct CameraPose(Vector3 Position, Quaternion Orientatio
         return new CameraPose(position, CreateOrientationFromBasis(right, up, forward), Math.Clamp(fovDegrees, MinFov, MaxFov));
     }
 
+    public CameraPose RotateYawPitch(float yawRad, float pitchRad)
+    {
+        Quaternion q = Quaternion.Normalize(Orientation);
+        if (yawRad != 0f)
+            q = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yawRad) * q;
+        if (pitchRad != 0f)
+            q *= Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitchRad);
+        return (this with { Orientation = Quaternion.Normalize(q) }).LevelHorizon();
+    }
+
     public CameraPose RotateLocal(float yawRad, float pitchRad, float rollRad)
     {
         Quaternion q = Quaternion.Normalize(Orientation);

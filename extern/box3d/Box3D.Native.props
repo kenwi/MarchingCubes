@@ -1,0 +1,16 @@
+<Project>
+  <ItemGroup>
+    <Content Include="$(MSBuildThisFileDirectory)native\linux-x64\libbox3d.so"
+             Condition="$([MSBuild]::IsOSPlatform('Linux'))"
+             Link="libbox3d.so"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             Visible="false" />
+    <Content Include="$(MSBuildThisFileDirectory)native\win-x64\box3d.dll"
+             Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+             Link="box3d.dll"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             Visible="false" />
+  </ItemGroup>
+</Project>

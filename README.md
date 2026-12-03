@@ -27,10 +27,12 @@ The desktop host opens a 1280x720 window. The web host prints its URL when the d
 
 | Input | Action |
 |---|---|
-| Right mouse | Look in 6DOF fly mode |
-| WASD, Space, C | Fly. Shift is faster, Ctrl is slower |
-| Q, E | Roll. X levels the horizon |
-| Tab | Switch between 6DOF and first person |
+| Right mouse | Look in fly mode |
+| WASD, arrows | Fly. Arrows yaw and pitch. Shift is faster, Ctrl is slower |
+| Space, C | Up and down |
+| Q, E | Roll while roll is enabled. X levels the horizon |
+| Settings, Roll | Turn roll off for a level fly camera. WASD follows the look direction, arrows still look |
+| Tab | Switch between fly and first person |
 | Left mouse | Sculpt. In first person the first click also captures the pointer |
 | Scroll, `[` `]` | Brush radius |
 | `-` `=` | Brush strength |
@@ -52,7 +54,8 @@ MarchingCubes.Game/Features/Terrain     density volume and 2D Perlin seed
 MarchingCubes.Game/Features/Meshing     marching cubes, skirts, GPU upload
 MarchingCubes.Game/Features/Octree      distance LOD over 16-cell chunks
 MarchingCubes.Game/Features/Editing     brushes, sphere and box stamps
-MarchingCubes.Game/Features/Camera      6DOF fly and first person
+MarchingCubes.Game/Features/Camera      6DOF fly, optional roll, and first person
+MarchingCubes.Game/Features/Physics     Box3D terrain meshes and the first-person capsule
 MarchingCubes.Game/Features/Rendering   terrain light, atmosphere, brush decal
 MarchingCubes.Game/Features/Ui          raylib tool and settings panels
 MarchingCubes.Desktop/                  desktop host
@@ -60,7 +63,9 @@ MarchingCubes.Web/                      Blazor WebAssembly host
 MarchingCubes.Tests/                    mesher, LOD, and brush tests
 ```
 
-The game project may reference Rayforge.Core and Raylib-cs. It does not reference Blazor or the host projects. Platform differences go through `Context.IsBrowser`.
+The game project may reference Rayforge.Core, Raylib-cs, and the vendored Box3D library. It does not reference Blazor or the host projects. Platform differences go through `Context.IsBrowser`.
+
+On the desktop host, first person walks a capsule on Box3D meshes cooked from the marching-cubes surface around the player. Edits rebuild the chunks they touch. The web host has no native Box3D library, so first person there keeps the density-field walker. Roll defaults to on. Turning it off in Settings levels the fly camera and ignores Q and E.
 
 Solid is density above 0. Samples keep a fraction of each density step, so strokes move the surface instead of flipping whole voxels. The octree keeps nearby chunks at full resolution and coarsens chunks farther away. Skirts hide cracks where neighboring chunks differ by one level.
 

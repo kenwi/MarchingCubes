@@ -1,4 +1,5 @@
 using System.Numerics;
+using MarchingCubes.Features.Physics;
 using MarchingCubes.Features.Terrain;
 using Rayforge;
 using Raylib_cs;
@@ -20,6 +21,8 @@ public sealed class CameraFeature
     bool _grounded;
 
     public CameraMode Mode { get; private set; } = CameraMode.Fly;
+
+    public bool RollEnabled { get; private set; } = true;
 
     public Vector3 Position => Mode == CameraMode.FirstPerson ? _body : _fly.Pose.Position;
 
@@ -104,7 +107,17 @@ public sealed class CameraFeature
     public void ToggleMode(DensityVolume volume) =>
         SetMode(Mode == CameraMode.Fly ? CameraMode.FirstPerson : CameraMode.Fly, volume);
 
-    public void Update(float deltaTime, DensityVolume volume, bool blockLook, IMouseCapture mouse)
+    public void SetRollEnabled(bool enabled)
+    {
+        if (RollEnabled == enabled)
+            return;
+
+        RollEnabled = enabled;
+        CameraPose pose = enabled ? _fly.Pose : _fly.Pose.LevelHorizon();
+        _fly.SetPose(pose);
+    }
+
+    public void Update(float deltaTime, DensityVolume volume, PhysicsFeature physics, bool blockLook, IMouseCapture mouse)
     {
         float dt = Math.Clamp(deltaTime, 0f, 0.05f);
         if (Mode == CameraMode.Fly)
@@ -112,14 +125,17 @@ public sealed class CameraFeature
             Vector2 delta = !blockLook && Raylib.IsMouseButtonDown(MouseButton.Right)
                 ? Raylib.GetMouseDelta()
                 : Vector2.Zero;
-            _fly.Look(delta, delta.LengthSquared() > 0f);
-            _fly.Update(dt);
+            _fly.Look(delta, delta.LengthSquared() > 0f, RollEnabled);
+            _fly.Update(dt, RollEnabled);
             return;
         }
 
         if (!blockLook)
             Look(mouse);
-        Walk(dt, volume);
+        if (physics.IsActive)
+            WalkPhysics(dt, physics);
+        else
+            Walk(dt, volume);
     }
 
     public bool HandlePointer(bool pointerOverUi, IMouseCapture mouse)
@@ -141,6 +157,41 @@ public sealed class CameraFeature
         Vector2 delta = mouse.IsCaptured ? mouse.ConsumeDelta() : Vector2.Zero;
         _yaw += delta.X * LookSensitivity;
         _pitch = Math.Clamp(_pitch - delta.Y * LookSensitivity, -PitchLimit, PitchLimit);
+    }
+
+    void WalkPhysics(float dt, PhysicsFeature physics)
+    {
+        Vector3 forward = Forward;
+        var flat = new Vector3(forward.X, 0f, forward.Z);
+        if (flat.LengthSquared() < 1e-6f)
+            flat = new Vector3(MathF.Cos(_yaw), 0f, MathF.Sin(_yaw));
+        flat = Vector3.Normalize(flat);
+        Vector3 right = Vector3.Normalize(Vector3.Cross(flat, Vector3.UnitY));
+
+        Vector3 wish = Vector3.Zero;
+        if (Raylib.IsKeyDown(KeyboardKey.W)) wish += flat;
+        if (Raylib.IsKeyDown(KeyboardKey.S)) wish -= flat;
+        if (Raylib.IsKeyDown(KeyboardKey.D)) wish += right;
+        if (Raylib.IsKeyDown(KeyboardKey.A)) wish -= right;
+        if (wish.LengthSquared() > 1f)
+            wish = Vector3.Normalize(wish);
+
+        float speed = Raylib.IsKeyDown(KeyboardKey.LeftShift) ? 14f : 6.5f;
+        var velocity = new Vector3(wish.X * speed, _verticalVelocity, wish.Z * speed);
+        if (_grounded && Raylib.IsKeyPressed(KeyboardKey.Space))
+        {
+            velocity.Y = 8.2f;
+            _grounded = false;
+        }
+
+        velocity.Y -= 28f * dt;
+        Vector3 feet = _body - new Vector3(0f, EyeHeight, 0f);
+        if (!physics.TryMove(feet, velocity, dt, out Vector3 moved, out Vector3 solved, out bool grounded))
+            return;
+
+        _body = moved + new Vector3(0f, EyeHeight, 0f);
+        _verticalVelocity = solved.Y;
+        _grounded = grounded;
     }
 
     void Walk(float dt, DensityVolume volume)
@@ -219,7 +270,7 @@ public sealed class CameraFeature
         {
             if (volume.Get(x, y, z) > 0)
             {
-                eye = y + EyeHeight + 0.05f;
+                eye = y + EyeHeight + 1.1f;
                 break;
             }
         }
