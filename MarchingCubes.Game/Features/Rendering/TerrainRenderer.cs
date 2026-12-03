@@ -2,7 +2,9 @@ using System.Numerics;
 using System.Reflection;
 using System.Text;
 using MarchingCubes.Features.Camera;
+using MarchingCubes.Features.Meshing;
 using MarchingCubes.Features.Octree;
+using MarchingCubes.Features.Terrain;
 using Raylib_cs;
 
 namespace MarchingCubes.Features.Rendering;
@@ -18,9 +20,13 @@ public sealed class TerrainRenderer : IDisposable
     Shader _wire;
     Shader _sky;
     Shader _decal;
+    Shader _color;
     Material _litMaterial;
     Material _wireMaterial;
     Material _decalMaterial;
+    Material _colorMaterial;
+    readonly List<GpuMesh> _oreMeshes = new();
+    OreSurvey? _uploadedOre;
     int _sunDirLoc = -1;
     int _sunColorLoc = -1;
     int _ambientLoc = -1;
@@ -63,6 +69,7 @@ public sealed class TerrainRenderer : IDisposable
             _wire = LoadWeb("wire_web_vert.glsl", "wire_web_frag.glsl");
             _sky = LoadWeb("screen_web_vert.glsl", "atmosphere_web_frag.glsl");
             _decal = LoadWeb("decal_web_vert.glsl", "decal_web_frag.glsl");
+            _color = LoadWeb("color_web_vert.glsl", "color_web_frag.glsl");
         }
         else
         {
@@ -70,11 +77,13 @@ public sealed class TerrainRenderer : IDisposable
             _wire = LoadDesktop("wire_desktop_vert.glsl", "wire_desktop_frag.glsl");
             _sky = LoadDesktop("screen_desktop_vert.glsl", "atmosphere_desktop_frag.glsl");
             _decal = LoadDesktop("decal_desktop_vert.glsl", "decal_desktop_frag.glsl");
+            _color = LoadDesktop("color_desktop_vert.glsl", "color_desktop_frag.glsl");
         }
 
         BindMeshShader(_lit, lit: true);
         BindMeshShader(_wire, lit: false);
         BindMeshShader(_decal, lit: false);
+        BindColorShader(_color);
         BindScreenShader(_sky);
         BindSkyUniforms();
         _sunDirLoc = Raylib.GetShaderLocation(_lit, "sunDirection");
@@ -89,9 +98,11 @@ public sealed class TerrainRenderer : IDisposable
         _litMaterial = Raylib.LoadMaterialDefault();
         _wireMaterial = Raylib.LoadMaterialDefault();
         _decalMaterial = Raylib.LoadMaterialDefault();
+        _colorMaterial = Raylib.LoadMaterialDefault();
         _litMaterial.Shader = _lit;
         _wireMaterial.Shader = _wire;
         _decalMaterial.Shader = _decal;
+        _colorMaterial.Shader = _color;
         _brushCenterLoc = Raylib.GetShaderLocation(_decal, "brushCenter");
         _brushRadiusLoc = Raylib.GetShaderLocation(_decal, "brushRadius");
         _brushStrengthLoc = Raylib.GetShaderLocation(_decal, "brushStrength");
@@ -189,6 +200,30 @@ public sealed class TerrainRenderer : IDisposable
         Rlgl.EnableDepthMask();
     }
 
+    public void DrawOre(OreSurvey survey)
+    {
+        if (!_ready)
+            return;
+
+        if (_uploadedOre != survey)
+        {
+            foreach (GpuMesh mesh in _oreMeshes)
+                mesh.Dispose();
+            _oreMeshes.Clear();
+            foreach (MeshData data in survey.Meshes)
+            {
+                var mesh = new GpuMesh();
+                mesh.Upload(data);
+                _oreMeshes.Add(mesh);
+            }
+
+            _uploadedOre = survey;
+        }
+
+        for (int i = 0; i < _oreMeshes.Count; i++)
+            _oreMeshes[i].Draw(_colorMaterial);
+    }
+
     public void Dispose()
     {
         if (!_ready)
@@ -197,6 +232,10 @@ public sealed class TerrainRenderer : IDisposable
         Raylib.UnloadShader(_wire);
         Raylib.UnloadShader(_sky);
         Raylib.UnloadShader(_decal);
+        Raylib.UnloadShader(_color);
+        foreach (GpuMesh mesh in _oreMeshes)
+            mesh.Dispose();
+        _oreMeshes.Clear();
         _ready = false;
     }
 
@@ -230,6 +269,15 @@ public sealed class TerrainRenderer : IDisposable
             Raylib.GetShaderLocationAttrib(shader, "vertexNormal");
         shader.Locs[(int)ShaderLocationIndex.VertexColor] =
             Raylib.GetShaderLocationAttrib(shader, "vertexColor");
+    }
+
+    static unsafe void BindColorShader(Shader shader)
+    {
+        shader.Locs[(int)ShaderLocationIndex.VertexPosition] =
+            Raylib.GetShaderLocationAttrib(shader, "vertexPosition");
+        shader.Locs[(int)ShaderLocationIndex.VertexColor] =
+            Raylib.GetShaderLocationAttrib(shader, "vertexColor");
+        shader.Locs[(int)ShaderLocationIndex.MatrixMvp] = Raylib.GetShaderLocation(shader, "mvp");
     }
 
     static unsafe void BindScreenShader(Shader shader)

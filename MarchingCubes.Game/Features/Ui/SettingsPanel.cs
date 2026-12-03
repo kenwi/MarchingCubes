@@ -69,6 +69,11 @@ public sealed class SettingsPanel
         if (pressed && UiWidgets.Contains(lamp, mouse))
             camera.ToggleHeadlamp();
 
+        y += 40;
+        var ore = new Rectangle(x, y, inner, 32);
+        if (pressed && UiWidgets.Contains(ore, mouse))
+            camera.ToggleOreOnly();
+
         y += 44;
         OctreeParams parms = octree.Params;
         var enable = new Rectangle(x, y, inner, 32);
@@ -124,6 +129,9 @@ public sealed class SettingsPanel
 
         y += 40;
         UiWidgets.Button(new Rectangle(x, y, inner, 32), camera.HeadlampEnabled ? "Headlamp  on" : "Headlamp  off", camera.HeadlampEnabled, default, false);
+
+        y += 40;
+        UiWidgets.Button(new Rectangle(x, y, inner, 32), camera.OreOnly ? "Veins only  on" : "Veins only  off", camera.OreOnly, default, false);
 
         y += 44;
         OctreeParams parms = octree.Params;

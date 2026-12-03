@@ -280,6 +280,8 @@ public class LandscapeTests
         {
             if (mesh.Positions[i * 3 + 1] >= maxY || mesh.Normals[i * 3 + 1] < 0.7f)
                 continue;
+            if (mesh.Colors[i * 4] > 170)
+                continue;
             green += mesh.Colors[i * 4 + 1];
             count++;
         }

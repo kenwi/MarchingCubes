@@ -41,6 +41,25 @@ public static class PerlinNoise
         return Lerp(nx0, nx1, w);
     }
 
+    public static float Sample(float x, float y, float z)
+    {
+        int x0 = FastFloor(x);
+        int y0 = FastFloor(y);
+        int z0 = FastFloor(z);
+        float xf = x - x0;
+        float yf = y - y0;
+        float zf = z - z0;
+        float u = Fade(xf);
+        float v = Fade(yf);
+        float w = Fade(zf);
+
+        float y00 = Lerp(Grad(Hash(x0, y0, z0), xf, yf, zf), Grad(Hash(x0 + 1, y0, z0), xf - 1f, yf, zf), u);
+        float y10 = Lerp(Grad(Hash(x0, y0 + 1, z0), xf, yf - 1f, zf), Grad(Hash(x0 + 1, y0 + 1, z0), xf - 1f, yf - 1f, zf), u);
+        float y01 = Lerp(Grad(Hash(x0, y0, z0 + 1), xf, yf, zf - 1f), Grad(Hash(x0 + 1, y0, z0 + 1), xf - 1f, yf, zf - 1f), u);
+        float y11 = Lerp(Grad(Hash(x0, y0 + 1, z0 + 1), xf, yf - 1f, zf - 1f), Grad(Hash(x0 + 1, y0 + 1, z0 + 1), xf - 1f, yf - 1f, zf - 1f), u);
+        return Lerp(Lerp(y00, y10, v), Lerp(y01, y11, v), w);
+    }
+
     static int[] BuildPerm(int seed)
     {
         var source = new int[256];
@@ -63,6 +82,9 @@ public static class PerlinNoise
 
     static int Hash(int x, int z) => Perm[(Perm[x & 255] + (z & 255)) & 255];
 
+    static int Hash(int x, int y, int z) =>
+        Perm[(Perm[(Perm[x & 255] + (y & 255)) & 255] + (z & 255)) & 255];
+
     static int FastFloor(float v) => v >= 0f ? (int)v : (int)v - 1;
 
     static float Fade(float t) => t * t * t * (t * (t * 6f - 15f) + 10f);
@@ -75,5 +97,13 @@ public static class PerlinNoise
         float u = (h & 1) == 0 ? x : -x;
         float v = (h & 2) == 0 ? z : -z;
         return u + v;
+    }
+
+    static float Grad(int hash, float x, float y, float z)
+    {
+        int h = hash & 15;
+        float u = h < 8 ? x : y;
+        float v = h < 4 ? y : h == 12 || h == 14 ? x : z;
+        return ((h & 1) == 0 ? u : -u) + ((h & 2) == 0 ? v : -v);
     }
 }

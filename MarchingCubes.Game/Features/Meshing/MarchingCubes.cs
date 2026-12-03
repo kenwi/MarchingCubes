@@ -214,9 +214,15 @@ public sealed class MarchingCubesMesher
             color = Vector3.Lerp(Vector3.Lerp(rock, grass, up), snowColor, snow);
         else
         {
-            // Soil holds for about two meters under the original ground, then becomes rock.
-            float rockBlend = Math.Clamp((depth - 1.75f) / 0.5f, 0f, 1f);
-            color = Vector3.Lerp(soil, rock, rockBlend);
+            OreKind ore = OreField.At(position, position.Y + depth);
+            if (ore != OreKind.None)
+                color = OreField.Color(ore);
+            else
+            {
+                // Soil holds for about two meters under the original ground, then becomes rock.
+                float rockBlend = Math.Clamp((depth - 1.75f) / 0.5f, 0f, 1f);
+                color = Vector3.Lerp(soil, rock, rockBlend);
+            }
         }
         int c = v * 4;
         _colors[c] = (byte)(color.X * 255f);

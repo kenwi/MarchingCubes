@@ -29,12 +29,33 @@ public sealed class DensityVolume
         return _samples[Index(x, y, z)] / SampleScale;
     }
 
+    public int GoldCollected { get; private set; }
+    public int SilverCollected { get; private set; }
+
     public void Set(int x, int y, int z, float value)
     {
         if ((uint)x > Extent || (uint)y > Extent || (uint)z > Extent)
             return;
+
+        float previous = Get(x, y, z);
         float clamped = Math.Clamp(value, -128f, 127f);
-        _samples[Index(x, y, z)] = (short)MathF.Round(clamped * SampleScale);
+        short stored = (short)MathF.Round(clamped * SampleScale);
+        _samples[Index(x, y, z)] = stored;
+        if (previous > 0f && stored <= 0)
+            Collect(x, y, z);
+    }
+
+    void Collect(int x, int y, int z)
+    {
+        switch (OreField.At(this, x, y, z))
+        {
+            case OreKind.Gold:
+                GoldCollected++;
+                break;
+            case OreKind.Silver:
+                SilverCollected++;
+                break;
+        }
     }
 
     /// <summary>
