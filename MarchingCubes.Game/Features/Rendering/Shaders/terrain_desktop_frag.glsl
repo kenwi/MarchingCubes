@@ -30,36 +30,33 @@ vec2 tileUv(vec2 cell, vec2 local)
     return clamp(0.5 + local * 0.34 + (h - 0.5) * 0.16, 0.04, 0.96);
 }
 
-vec3 sampleMap(int mapId, vec2 uv)
+vec3 sampleLod(sampler2D tex, vec2 uv)
 {
-    vec3 rock = texture(texture0, uv).rgb;
-    vec3 dirt = texture(texture1, uv).rgb;
-    vec3 gold = texture(texture2, uv).rgb;
-    vec3 silver = texture(texture3, uv).rgb;
-    if (mapId == 1) return dirt;
-    if (mapId == 2) return gold;
-    if (mapId == 3) return silver;
-    return rock;
+    return textureLod(tex, uv, 0.0).rgb;
 }
 
-vec3 plane(vec2 uv, int mapId)
+vec3 plane(sampler2D tex, vec2 uv)
 {
     vec2 p = uv * 0.22;
     vec2 base = floor(p - 0.5);
     vec2 f = fract(p - 0.5);
     vec2 s = f * f * (3.0 - 2.0 * f);
-    return sampleMap(mapId, tileUv(base, f)) * (1.0 - s.x) * (1.0 - s.y)
-        + sampleMap(mapId, tileUv(base + vec2(1.0, 0.0), f - vec2(1.0, 0.0))) * s.x * (1.0 - s.y)
-        + sampleMap(mapId, tileUv(base + vec2(0.0, 1.0), f - vec2(0.0, 1.0))) * (1.0 - s.x) * s.y
-        + sampleMap(mapId, tileUv(base + vec2(1.0, 1.0), f - vec2(1.0, 1.0))) * s.x * s.y;
+    return sampleLod(tex, tileUv(base, f)) * (1.0 - s.x) * (1.0 - s.y)
+        + sampleLod(tex, tileUv(base + vec2(1.0, 0.0), f - vec2(1.0, 0.0))) * s.x * (1.0 - s.y)
+        + sampleLod(tex, tileUv(base + vec2(0.0, 1.0), f - vec2(0.0, 1.0))) * (1.0 - s.x) * s.y
+        + sampleLod(tex, tileUv(base + vec2(1.0, 1.0), f - vec2(1.0, 1.0))) * s.x * s.y;
 }
 
-vec3 project(int mapId, vec3 position, vec3 normal)
+vec3 project(sampler2D tex, vec3 position, vec3 normal)
 {
     vec3 w = abs(normal);
     w = w * w * w * w;
     w /= w.x + w.y + w.z;
-    return plane(position.zy, mapId) * w.x + plane(position.xz, mapId) * w.y + plane(position.xy, mapId) * w.z;
+    vec3 color = vec3(0.0);
+    if (w.x > 0.02) color += plane(tex, position.zy) * w.x;
+    if (w.y > 0.02) color += plane(tex, position.xz) * w.y;
+    if (w.z > 0.02) color += plane(tex, position.xy) * w.z;
+    return color;
 }
 
 void main()
@@ -70,11 +67,11 @@ void main()
     float goldW = clamp(fragTex.y, 0.0, 1.0);
     float silverW = clamp(fragTex2.x, 0.0, 1.0);
     float plain = clamp(1.0 - rockW - dirtW - goldW - silverW, 0.0, 1.0);
-    vec3 albedo = fragColor.rgb * plain
-        + project(0, fragPosition, n) * rockW
-        + project(1, fragPosition, n) * dirtW
-        + project(2, fragPosition, n) * goldW
-        + project(3, fragPosition, n) * silverW;
+    vec3 albedo = fragColor.rgb * plain;
+    if (rockW > 0.001) albedo += project(texture0, fragPosition, n) * rockW;
+    if (dirtW > 0.001) albedo += project(texture1, fragPosition, n) * dirtW;
+    if (goldW > 0.001) albedo += project(texture2, fragPosition, n) * goldW;
+    if (silverW > 0.001) albedo += project(texture3, fragPosition, n) * silverW;
     float ndl = max(dot(n, normalize(sunDirection)), 0.0);
     vec3 toLight = cameraPosition - fragPosition;
     float dist = length(toLight);
