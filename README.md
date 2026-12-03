@@ -38,6 +38,7 @@ The desktop host opens a 1280x720 window. The web host prints its URL when the d
 | `-` `=` | Brush strength |
 | 1-4 | Add, Subtract, Smooth, Flatten |
 | 5, 6 | Sphere and box. Click adds, Shift+click carves |
+| L | Toggle the headlamp on the active camera |
 | V | Solid, wireframe, or overlay |
 | H | Show or hide the panels |
 | F | Fullscreen |

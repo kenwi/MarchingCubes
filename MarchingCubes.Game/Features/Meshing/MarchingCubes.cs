@@ -29,6 +29,7 @@ public sealed class MarchingCubesMesher
 
     int _vertexCount;
     int _indexCount;
+    DensityVolume? _volume;
 
     public MeshData Polygonize(
         DensityVolume volume,
@@ -39,6 +40,7 @@ public sealed class MarchingCubesMesher
         float skirtDepth,
         SkirtMask skirts)
     {
+        _volume = volume;
         _vertexCount = 0;
         _indexCount = 0;
         Array.Fill(_xEdges, -1);
@@ -196,18 +198,72 @@ public sealed class MarchingCubesMesher
         _normals[p + 2] = normal.Z;
 
         float up = Math.Clamp(normal.Y, 0f, 1f);
+        float open = IsCovered(position) ? 0f : 1f;
         float height = Math.Clamp(position.Y / DensityVolume.Extent, 0f, 1f);
-        float snow = Math.Clamp((height - 0.48f) / 0.18f, 0f, 1f) * up;
+        float snow = Math.Clamp((height - 0.48f) / 0.18f, 0f, 1f) * up * open;
         var rock = new Vector3(0.46f, 0.42f, 0.38f);
         var grass = new Vector3(0.30f, 0.52f, 0.24f);
+        var soil = new Vector3(0.42f, 0.28f, 0.16f);
         var snowColor = new Vector3(0.90f, 0.93f, 0.95f);
-        Vector3 color = Vector3.Lerp(Vector3.Lerp(rock, grass, up), snowColor, snow);
+        bool hasGround = TryDepthBelowGround(position, out float depth);
+        bool turf = hasGround && open > 0f && up > 0.35f && depth < 0.55f;
+        Vector3 color;
+        if (!hasGround)
+            color = Vector3.Lerp(Vector3.Lerp(rock, grass, up * open), snowColor, snow);
+        else if (turf)
+            color = Vector3.Lerp(Vector3.Lerp(rock, grass, up), snowColor, snow);
+        else
+        {
+            // Soil holds for about two meters under the original ground, then becomes rock.
+            float rockBlend = Math.Clamp((depth - 1.75f) / 0.5f, 0f, 1f);
+            color = Vector3.Lerp(soil, rock, rockBlend);
+        }
         int c = v * 4;
         _colors[c] = (byte)(color.X * 255f);
         _colors[c + 1] = (byte)(color.Y * 255f);
         _colors[c + 2] = (byte)(color.Z * 255f);
         _colors[c + 3] = 255;
         return v;
+    }
+
+    bool IsCovered(Vector3 position)
+    {
+        if (_volume is null)
+            return false;
+
+        int x = Math.Clamp((int)MathF.Floor(position.X + 0.5f), 0, DensityVolume.Extent);
+        int z = Math.Clamp((int)MathF.Floor(position.Z + 0.5f), 0, DensityVolume.Extent);
+        int y = Math.Clamp((int)MathF.Floor(position.Y) + 1, 0, DensityVolume.Extent);
+        bool sawAir = false;
+        for (int i = y; i <= DensityVolume.Extent; i++)
+        {
+            if (_volume.Get(x, i, z) > 0f)
+            {
+                if (sawAir)
+                    return true;
+            }
+            else
+            {
+                sawAir = true;
+            }
+        }
+
+        return false;
+    }
+
+    bool TryDepthBelowGround(Vector3 position, out float depth)
+    {
+        depth = 0f;
+        if (_volume is null)
+            return false;
+
+        int x = Math.Clamp((int)MathF.Floor(position.X + 0.5f), 0, DensityVolume.Extent);
+        int z = Math.Clamp((int)MathF.Floor(position.Z + 0.5f), 0, DensityVolume.Extent);
+        if (!_volume.TryGetGroundHeight(x, z, out float ground))
+            return false;
+
+        depth = ground - position.Y;
+        return true;
     }
 
     void AddTriangle(int i0, int i1, int i2)

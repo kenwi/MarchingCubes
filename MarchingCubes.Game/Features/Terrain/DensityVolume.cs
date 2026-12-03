@@ -19,6 +19,8 @@ public sealed class DensityVolume
     const float SampleScale = 32f;
 
     readonly short[] _samples = new short[Resolution * Resolution * Resolution];
+    readonly float[] _ground = new float[Resolution * Resolution];
+    bool _hasGround;
 
     public float Get(int x, int y, int z)
     {
@@ -33,6 +35,22 @@ public sealed class DensityVolume
             return;
         float clamped = Math.Clamp(value, -128f, 127f);
         _samples[Index(x, y, z)] = (short)MathF.Round(clamped * SampleScale);
+    }
+
+    /// <summary>
+    /// Original ground height for this column. Digging does not move it, so a cut
+    /// can show the soil layer under the surface and rock beneath that.
+    /// </summary>
+    public bool TryGetGroundHeight(int x, int z, out float height)
+    {
+        if (!_hasGround || (uint)x > Extent || (uint)z > Extent)
+        {
+            height = 0f;
+            return false;
+        }
+
+        height = _ground[x + Resolution * z];
+        return true;
     }
 
     public float Sample(float x, float y, float z)
@@ -82,6 +100,7 @@ public sealed class DensityVolume
 
     public void SeedTerrain()
     {
+        _hasGround = true;
         const float heightFreq = 0.008f;
         const float detailFreq = 0.028f;
         for (int z = 0; z < Resolution; z++)
@@ -91,6 +110,7 @@ public sealed class DensityVolume
                 float hills = PerlinNoise.Fbm(x * heightFreq, z * heightFreq, 5);
                 float detail = PerlinNoise.Fbm(x * detailFreq, z * detailFreq, 3);
                 float surface = 108f + hills * 46f + detail * 8f;
+                _ground[x + Resolution * z] = surface;
                 for (int y = 0; y < Resolution; y++)
                     Set(x, y, z, (surface - y) * DensityPerVoxel);
             }
@@ -99,6 +119,8 @@ public sealed class DensityVolume
 
     public void FillPlane(float isoY)
     {
+        _hasGround = true;
+        Array.Fill(_ground, isoY);
         for (int z = 0; z < Resolution; z++)
         {
             for (int y = 0; y < Resolution; y++)

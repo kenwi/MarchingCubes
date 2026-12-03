@@ -11,6 +11,8 @@ public sealed class TerrainRenderer : IDisposable
 {
     static readonly Vector3 SunColor = new(0.85f, 0.80f, 0.72f);
     static readonly Vector3 AmbientColor = new(0.32f, 0.34f, 0.40f);
+    static readonly Vector3 HeadlampColor = new(1.25f, 1.12f, 0.9f);
+    const float HeadlampRange = 48f;
 
     Shader _lit;
     Shader _wire;
@@ -22,6 +24,11 @@ public sealed class TerrainRenderer : IDisposable
     int _sunDirLoc = -1;
     int _sunColorLoc = -1;
     int _ambientLoc = -1;
+    int _headlampPosLoc = -1;
+    int _headlampForwardLoc = -1;
+    int _headlampColorLoc = -1;
+    int _headlampRangeLoc = -1;
+    int _headlampEnabledLoc = -1;
     int _resolutionLoc = -1;
     int _camPosLoc = -1;
     int _camForwardLoc = -1;
@@ -73,6 +80,11 @@ public sealed class TerrainRenderer : IDisposable
         _sunDirLoc = Raylib.GetShaderLocation(_lit, "sunDirection");
         _sunColorLoc = Raylib.GetShaderLocation(_lit, "sunColor");
         _ambientLoc = Raylib.GetShaderLocation(_lit, "ambientColor");
+        _headlampPosLoc = Raylib.GetShaderLocation(_lit, "cameraPosition");
+        _headlampForwardLoc = Raylib.GetShaderLocation(_lit, "cameraForward");
+        _headlampColorLoc = Raylib.GetShaderLocation(_lit, "headlampColor");
+        _headlampRangeLoc = Raylib.GetShaderLocation(_lit, "headlampRange");
+        _headlampEnabledLoc = Raylib.GetShaderLocation(_lit, "headlampEnabled");
 
         _litMaterial = Raylib.LoadMaterialDefault();
         _wireMaterial = Raylib.LoadMaterialDefault();
@@ -129,12 +141,13 @@ public sealed class TerrainRenderer : IDisposable
         Rlgl.EnableDepthTest();
     }
 
-    public void Draw(OctreeFeature octree)
+    public void Draw(OctreeFeature octree, CameraFeature camera)
     {
         if (!_ready)
             return;
 
         ApplySun();
+        ApplyHeadlamp(camera);
         MeshDebugView view = octree.Params.DebugView;
         if (view != MeshDebugView.Wireframe)
             octree.Draw(_litMaterial);
@@ -192,6 +205,18 @@ public sealed class TerrainRenderer : IDisposable
         Raylib.SetShaderValue(_lit, _sunDirLoc, Sun.Direction, ShaderUniformDataType.Vec3);
         Raylib.SetShaderValue(_lit, _sunColorLoc, SunColor, ShaderUniformDataType.Vec3);
         Raylib.SetShaderValue(_lit, _ambientLoc, AmbientColor, ShaderUniformDataType.Vec3);
+    }
+
+    void ApplyHeadlamp(CameraFeature camera)
+    {
+        camera.GetBasis(out Vector3 position, out Vector3 forward, out _, out _);
+        float enabled = camera.HeadlampEnabled ? 1f : 0f;
+        float range = HeadlampRange;
+        Raylib.SetShaderValue(_lit, _headlampPosLoc, position, ShaderUniformDataType.Vec3);
+        Raylib.SetShaderValue(_lit, _headlampForwardLoc, forward, ShaderUniformDataType.Vec3);
+        Raylib.SetShaderValue(_lit, _headlampColorLoc, HeadlampColor, ShaderUniformDataType.Vec3);
+        Raylib.SetShaderValue(_lit, _headlampRangeLoc, range, ShaderUniformDataType.Float);
+        Raylib.SetShaderValue(_lit, _headlampEnabledLoc, enabled, ShaderUniformDataType.Float);
     }
 
     static unsafe void BindMeshShader(Shader shader, bool lit)

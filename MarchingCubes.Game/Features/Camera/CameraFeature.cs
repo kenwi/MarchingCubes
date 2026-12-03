@@ -24,6 +24,8 @@ public sealed class CameraFeature
 
     public bool RollEnabled { get; private set; } = true;
 
+    public bool HeadlampEnabled { get; private set; }
+
     public Vector3 Position => Mode == CameraMode.FirstPerson ? _body : _fly.Pose.Position;
 
     public Vector3 Forward
@@ -106,6 +108,8 @@ public sealed class CameraFeature
 
     public void ToggleMode(DensityVolume volume) =>
         SetMode(Mode == CameraMode.Fly ? CameraMode.FirstPerson : CameraMode.Fly, volume);
+
+    public void ToggleHeadlamp() => HeadlampEnabled = !HeadlampEnabled;
 
     public void SetRollEnabled(bool enabled)
     {

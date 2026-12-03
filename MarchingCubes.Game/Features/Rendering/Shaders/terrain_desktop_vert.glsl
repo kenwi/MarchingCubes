@@ -4,9 +4,11 @@ in vec4 vertexColor;
 uniform mat4 mvp;
 out vec3 fragNormal;
 out vec4 fragColor;
+out vec3 fragPosition;
 void main()
 {
     fragNormal = vertexNormal;
     fragColor = vertexColor;
+    fragPosition = vertexPosition;
     gl_Position = mvp * vec4(vertexPosition, 1.0);
 }

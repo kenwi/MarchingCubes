@@ -64,6 +64,11 @@ public sealed class SettingsPanel
         if (pressed && UiWidgets.Contains(roll, mouse))
             camera.SetRollEnabled(!camera.RollEnabled);
 
+        y += 40;
+        var lamp = new Rectangle(x, y, inner, 32);
+        if (pressed && UiWidgets.Contains(lamp, mouse))
+            camera.ToggleHeadlamp();
+
         y += 44;
         OctreeParams parms = octree.Params;
         var enable = new Rectangle(x, y, inner, 32);
@@ -116,6 +121,9 @@ public sealed class SettingsPanel
 
         y += 40;
         UiWidgets.Button(new Rectangle(x, y, inner, 32), camera.RollEnabled ? "Roll  on" : "Roll  off", camera.RollEnabled, default, false);
+
+        y += 40;
+        UiWidgets.Button(new Rectangle(x, y, inner, 32), camera.HeadlampEnabled ? "Headlamp  on" : "Headlamp  off", camera.HeadlampEnabled, default, false);
 
         y += 44;
         OctreeParams parms = octree.Params;

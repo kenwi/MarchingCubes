@@ -62,6 +62,8 @@ public sealed class MarchingCubesGame : GameBase
             _camera.ToggleMode(_volume);
         if (Raylib.IsKeyPressed(KeyboardKey.V))
             CycleView();
+        if (Raylib.IsKeyPressed(KeyboardKey.L))
+            _camera.ToggleHeadlamp();
 
         _editing.HandleKeys();
 
@@ -105,7 +107,7 @@ public sealed class MarchingCubesGame : GameBase
         _renderer.DrawSky(width, height, _camera, _octree.Params.DebugView);
         Rlgl.SetClipPlanes(0.08f, 4000f);
         Raylib.BeginMode3D(_camera.View);
-        _renderer.Draw(_octree);
+        _renderer.Draw(_octree, _camera);
         if (_editing.HasHit)
         {
             bool carve = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift);
@@ -189,7 +191,7 @@ public sealed class MarchingCubesGame : GameBase
         string line =
             $"{_camera.Mode}   {_editing.Tool}   r {_editing.Radius.ToString("0.0", CultureInfo.InvariantCulture)}"
             + $"   leaves {_octree.ActiveLeaves}   tris {_octree.TriangleCount}"
-            + $"   queue {_octree.QueuedRemesh}   H panels  Tab camera  V view  {(_camera.RollEnabled ? "Q/E roll" : "roll off")}  X level";
+            + $"   queue {_octree.QueuedRemesh}   H panels  Tab camera  V view  L lamp  {(_camera.RollEnabled ? "Q/E roll" : "roll off")}  X level";
         Raylib.DrawText(line, 16, height - 28, 16, new Color(16, 18, 22, 230));
         _ = width;
     }

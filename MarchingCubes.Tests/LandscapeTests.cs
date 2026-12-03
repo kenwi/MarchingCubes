@@ -222,6 +222,72 @@ public class LandscapeTests
         Assert.Equal(0f, volume.Get(8, 8, 20));
     }
 
+    [Fact]
+    public void CoveredFloorsStayRock()
+    {
+        var open = new DensityVolume();
+        open.FillPlane(8f);
+        MeshData openMesh = new MarchingCubesMesher().Polygonize(open, 0, 0, 0, 1, 0f, SkirtMask.None);
+
+        var buried = new DensityVolume();
+        buried.FillPlane(8f);
+        for (int z = 0; z <= 16; z++)
+        {
+            for (int y = 14; y <= 20; y++)
+            {
+                for (int x = 0; x <= 16; x++)
+                    buried.Set(x, y, z, (20f - y) * DensityVolume.DensityPerVoxel);
+            }
+        }
+
+        MeshData cave = new MarchingCubesMesher().Polygonize(buried, 0, 0, 0, 1, 0f, SkirtMask.None);
+        Assert.True(UpwardGreen(openMesh, 12f) > 120f);
+        Assert.InRange(UpwardGreen(cave, 12f), 60f, 90f);
+    }
+
+    [Fact]
+    public void DiggingShowsSoilThenRock()
+    {
+        MeshData shallow = CutFloor(cutY: 19);
+        MeshData deep = CutFloor(cutY: 12);
+
+        Assert.InRange(UpwardGreen(shallow, 30f), 60f, 90f);
+        Assert.InRange(UpwardGreen(deep, 30f), 95f, 120f);
+    }
+
+    static MeshData CutFloor(int cutY)
+    {
+        var volume = new DensityVolume();
+        volume.FillPlane(20f);
+        for (int z = 0; z <= 16; z++)
+        {
+            for (int y = cutY; y <= DensityVolume.Extent; y++)
+            {
+                for (int x = 0; x <= 16; x++)
+                    volume.Set(x, y, z, -80f);
+            }
+        }
+
+        int originY = Math.Clamp((cutY - 2) / 16 * 16, 0, DensityVolume.Extent - 16);
+        return new MarchingCubesMesher().Polygonize(volume, 0, originY, 0, 1, 0f, SkirtMask.None);
+    }
+
+    static float UpwardGreen(MeshData mesh, float maxY)
+    {
+        int count = 0;
+        int green = 0;
+        for (int i = 0; i < mesh.VertexCount; i++)
+        {
+            if (mesh.Positions[i * 3 + 1] >= maxY || mesh.Normals[i * 3 + 1] < 0.7f)
+                continue;
+            green += mesh.Colors[i * 4 + 1];
+            count++;
+        }
+
+        Assert.True(count > 0);
+        return green / (float)count;
+    }
+
     static float MeanY(MeshData mesh)
     {
         Assert.True(mesh.VertexCount > 0);
