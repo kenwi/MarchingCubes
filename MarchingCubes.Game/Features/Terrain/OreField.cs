@@ -29,11 +29,11 @@ public static class OreField
         if (ground - position.Y < RockDepth)
             return OreKind.None;
 
-        // A thin sheet, and only where a slower field is high, so most of the rock stays bare.
-        // Silver's region is wider, so a deposit holds more silver than gold.
-        if (Vein(position, 0.10f, 0.025f, 11f, 4f, 7f, 0.030f, 0.018f, 3f, 9f, 1f, 0.42f))
+        // A sheet, and only where a slower field is high, so most of the rock stays bare.
+        // The band is the thickness of the stream. Silver's region is wider, so a deposit holds more silver than gold.
+        if (Vein(position, 0.10f, 0.025f, 11f, 4f, 7f, 0.120f, 0.018f, 3f, 9f, 1f, 0.42f))
             return OreKind.Gold;
-        if (Vein(position, 0.08f, 0.020f, 60f, 5f, 22f, 0.030f, 0.015f, 33f, 7f, 9f, 0.36f))
+        if (Vein(position, 0.08f, 0.020f, 60f, 5f, 22f, 0.120f, 0.015f, 33f, 7f, 9f, 0.36f))
             return OreKind.Silver;
 
         return OreKind.None;
