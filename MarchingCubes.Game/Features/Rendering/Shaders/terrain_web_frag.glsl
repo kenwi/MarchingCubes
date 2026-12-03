@@ -1,4 +1,4 @@
-#extension GL_EXT_shader_texture_lod : enable
+#version 100
 precision mediump float;
 varying vec3 fragNormal;
 varying vec4 fragColor;
@@ -33,10 +33,10 @@ vec2 tileUv(vec2 cell, vec2 local)
 
 vec3 sampleLod(int mapId, vec2 uv)
 {
-    if (mapId == 1) return texture2DLodEXT(texture1, uv, 0.0).rgb;
-    if (mapId == 2) return texture2DLodEXT(texture2, uv, 0.0).rgb;
-    if (mapId == 3) return texture2DLodEXT(texture3, uv, 0.0).rgb;
-    return texture2DLodEXT(texture0, uv, 0.0).rgb;
+    if (mapId == 1) return texture2D(texture1, uv).rgb;
+    if (mapId == 2) return texture2D(texture2, uv).rgb;
+    if (mapId == 3) return texture2D(texture3, uv).rgb;
+    return texture2D(texture0, uv).rgb;
 }
 
 vec3 plane(int mapId, vec2 uv)
