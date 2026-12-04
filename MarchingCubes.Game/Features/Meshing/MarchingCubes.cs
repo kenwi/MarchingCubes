@@ -214,14 +214,17 @@ public sealed class MarchingCubesMesher
         float dirtMask = 0f;
         float goldMask = 0f;
         float silverMask = 0f;
+        float grassMask = 0f;
         if (!hasGround)
         {
             float grassWeight = up * open;
             color = Vector3.Lerp(Vector3.Lerp(rock, grass, grassWeight), snowColor, snow);
+            grassMask = grassWeight * (1f - snow);
         }
         else if (turf)
         {
             color = Vector3.Lerp(Vector3.Lerp(rock, grass, up), snowColor, snow);
+            grassMask = up * (1f - snow);
         }
         else
         {
@@ -257,7 +260,7 @@ public sealed class MarchingCubesMesher
         _texcoords[v * 2] = dirtMask;
         _texcoords[v * 2 + 1] = goldMask;
         _texcoords2[v * 2] = silverMask;
-        _texcoords2[v * 2 + 1] = 0f;
+        _texcoords2[v * 2 + 1] = grassMask;
         return v;
     }
 

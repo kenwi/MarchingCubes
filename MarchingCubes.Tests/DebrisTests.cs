@@ -1,6 +1,7 @@
 using System.Numerics;
 using MarchingCubes.Features.Debris;
 using MarchingCubes.Features.Editing;
+using MarchingCubes.Features.Meshing;
 using MarchingCubes.Features.Physics;
 using MarchingCubes.Features.Terrain;
 using Xunit;
@@ -9,6 +10,91 @@ namespace MarchingCubes.Tests;
 
 public class DebrisTests
 {
+    [Fact]
+    public void DominantMaterialWinsTheChunk()
+    {
+        Assert.Equal(DebrisKind.Gold, ChunkLook.Dominant(dirt: 4, rock: 4, gold: 5, silver: 1));
+        Assert.Equal(DebrisKind.Gold, ChunkLook.Dominant(dirt: 0, rock: 3, gold: 3, silver: 0));
+        Assert.Equal(DebrisKind.Silver, ChunkLook.Dominant(dirt: 1, rock: 2, gold: 0, silver: 6));
+        Assert.Equal(DebrisKind.Rock, ChunkLook.Dominant(dirt: 2, rock: 9, gold: 0, silver: 0));
+        Assert.Equal(DebrisKind.Dirt, ChunkLook.Dominant(dirt: 8, rock: 1, gold: 0, silver: 0));
+        Assert.Equal(DebrisKind.Grass, ChunkLook.Dominant(dirt: 1, rock: 0, gold: 0, silver: 0, grass: 6));
+    }
+
+    [Fact]
+    public void ShallowBlastUsesTheDirtTexture()
+    {
+        var volume = new DensityVolume();
+        volume.FillPlane(40f);
+        var site = new HemisphereSite(new Vector3(30f, 40f, 30f), Vector3.UnitY, 1.5f);
+        using var field = new DebrisField();
+        Assert.NotNull(field.Explode(volume, site, 8));
+        Assert.NotEmpty(field.Chunks);
+        foreach (DebrisChunk chunk in field.Chunks)
+        {
+            Assert.True(chunk.Mesh.Texcoords is { Length: > 1 });
+            Assert.Equal(1f, chunk.Mesh.Texcoords![0]);
+            Assert.Equal(0f, chunk.Mesh.Texcoords[1]);
+        }
+    }
+
+    [Fact]
+    public void MoreChunksSplitTheSameBlastIntoSmallerPieces()
+    {
+        var fewVolume = new DensityVolume();
+        fewVolume.FillPlane(40f);
+        var manyVolume = new DensityVolume();
+        manyVolume.FillPlane(40f);
+        var site = new HemisphereSite(new Vector3(30f, 40f, 30f), Vector3.UnitY, 8f);
+
+        using var few = new DebrisField();
+        using var many = new DebrisField();
+        Assert.NotNull(few.Explode(fewVolume, site, 6));
+        Assert.NotNull(many.Explode(manyVolume, site, 36));
+
+        Assert.True(many.Chunks.Count > few.Chunks.Count);
+        Assert.True(MeanExtent(many) < MeanExtent(few));
+    }
+
+    static float MeshVolume(MeshData mesh)
+    {
+        double sum = 0;
+        var indices = mesh.Indices;
+        for (int i = 0; i < mesh.IndexCount; i += 3)
+        {
+            int a = indices[i] * 3;
+            int b = indices[i + 1] * 3;
+            int c = indices[i + 2] * 3;
+            var va = new Vector3(mesh.Positions[a], mesh.Positions[a + 1], mesh.Positions[a + 2]);
+            var vb = new Vector3(mesh.Positions[b], mesh.Positions[b + 1], mesh.Positions[b + 2]);
+            var vc = new Vector3(mesh.Positions[c], mesh.Positions[c + 1], mesh.Positions[c + 2]);
+            sum += Vector3.Dot(va, Vector3.Cross(vb, vc));
+        }
+
+        return MathF.Abs((float)(sum / 6.0));
+    }
+
+    static float MeanExtent(DebrisField field)
+    {
+        float sum = 0f;
+        foreach (DebrisChunk chunk in field.Chunks)
+        {
+            float max = 0f;
+            for (int i = 0; i < chunk.Mesh.VertexCount; i++)
+            {
+                var point = new Vector3(
+                    chunk.Mesh.Positions[i * 3],
+                    chunk.Mesh.Positions[i * 3 + 1],
+                    chunk.Mesh.Positions[i * 3 + 2]);
+                max = MathF.Max(max, point.Length());
+            }
+
+            sum += max;
+        }
+
+        return sum / field.Chunks.Count;
+    }
+
     [Fact]
     public void HemisphereKeepsTheInwardHalf()
     {
@@ -88,6 +174,43 @@ public class DebrisTests
         }
 
         Assert.True(asleep > 0);
+    }
+
+    [Fact]
+    public void DebrisVolumeStaysWithinTheHemisphere()
+    {
+        var volume = new DensityVolume();
+        volume.FillPlane(40f);
+        const float radius = 4f;
+        var site = new HemisphereSite(new Vector3(30f, 40f, 30f), Vector3.UnitY, radius);
+        using var field = new DebrisField();
+        Assert.NotNull(field.Explode(volume, site, 48));
+
+        Assert.True(field.Chunks.Count >= 24);
+        float solid = 0f;
+        float boxes = 0f;
+        foreach (DebrisChunk chunk in field.Chunks)
+        {
+            solid += MeshVolume(chunk.Mesh);
+            Vector3 min = new(float.MaxValue);
+            Vector3 max = new(float.MinValue);
+            for (int i = 0; i < chunk.Mesh.VertexCount; i++)
+            {
+                var point = new Vector3(
+                    chunk.Mesh.Positions[i * 3],
+                    chunk.Mesh.Positions[i * 3 + 1],
+                    chunk.Mesh.Positions[i * 3 + 2]);
+                min = Vector3.Min(min, point);
+                max = Vector3.Max(max, point);
+            }
+
+            Vector3 size = max - min;
+            boxes += size.X * size.Y * size.Z;
+        }
+
+        float hemisphere = 2f / 3f * MathF.PI * radius * radius * radius;
+        Assert.InRange(boxes / hemisphere, 0.7f, 1.05f);
+        Assert.True(solid < hemisphere);
     }
 
     [Fact]

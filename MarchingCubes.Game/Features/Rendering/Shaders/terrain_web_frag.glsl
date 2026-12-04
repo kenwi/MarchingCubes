@@ -5,6 +5,7 @@ varying vec4 fragColor;
 varying vec2 fragTex;
 varying vec2 fragTex2;
 varying vec3 fragPosition;
+varying vec3 fragWorld;
 uniform vec3 sunDirection;
 uniform vec3 sunColor;
 uniform vec3 ambientColor;
@@ -17,6 +18,7 @@ uniform sampler2D texture0;
 uniform sampler2D texture1;
 uniform sampler2D texture2;
 uniform sampler2D texture3;
+uniform sampler2D texture4;
 
 vec2 hash22(vec2 p)
 {
@@ -36,6 +38,7 @@ vec3 sampleLod(int mapId, vec2 uv)
     if (mapId == 1) return texture2D(texture1, uv).rgb;
     if (mapId == 2) return texture2D(texture2, uv).rgb;
     if (mapId == 3) return texture2D(texture3, uv).rgb;
+    if (mapId == 4) return texture2D(texture4, uv).rgb;
     return texture2D(texture0, uv).rgb;
 }
 
@@ -70,14 +73,16 @@ void main()
     float dirtW = clamp(fragTex.x, 0.0, 1.0);
     float goldW = clamp(fragTex.y, 0.0, 1.0);
     float silverW = clamp(fragTex2.x, 0.0, 1.0);
-    float plain = clamp(1.0 - rockW - dirtW - goldW - silverW, 0.0, 1.0);
+    float grassW = clamp(fragTex2.y, 0.0, 1.0);
+    float plain = clamp(1.0 - rockW - dirtW - goldW - silverW - grassW, 0.0, 1.0);
     vec3 albedo = fragColor.rgb * plain;
     if (rockW > 0.001) albedo += project(0, fragPosition, n) * rockW;
     if (dirtW > 0.001) albedo += project(1, fragPosition, n) * dirtW;
     if (goldW > 0.001) albedo += project(2, fragPosition, n) * goldW;
     if (silverW > 0.001) albedo += project(3, fragPosition, n) * silverW;
+    if (grassW > 0.001) albedo += project(4, fragPosition, n) * grassW;
     float ndl = max(dot(n, normalize(sunDirection)), 0.0);
-    vec3 toLight = cameraPosition - fragPosition;
+    vec3 toLight = cameraPosition - fragWorld;
     float dist = length(toLight);
     vec3 light = toLight / max(dist, 0.0001);
     float facing = max(dot(normalize(cameraForward), -light), 0.0);

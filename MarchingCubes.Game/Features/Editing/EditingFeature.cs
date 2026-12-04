@@ -11,6 +11,7 @@ public sealed class EditingFeature
     public float Radius { get; set; } = 4f;
     public float Strength { get; set; } = 0.55f;
     public float Falloff { get; set; } = 1f;
+    public int ChunkCount { get; set; } = 48;
     bool _stroke;
 
     public bool HasHit { get; private set; }

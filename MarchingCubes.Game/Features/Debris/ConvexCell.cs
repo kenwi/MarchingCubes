@@ -66,7 +66,7 @@ sealed class ConvexCell
         return true;
     }
 
-    public MeshData? Build(Vector3 origin)
+    public MeshData? Build(Vector3 origin, ChunkLook look)
     {
         if (_faces.Count < 4)
             return null;
@@ -75,6 +75,8 @@ sealed class ConvexCell
         var positions = new List<float>();
         var normals = new List<float>();
         var colors = new List<byte>();
+        var texcoords = new List<float>();
+        var texcoords2 = new List<float>();
         var indices = new List<ushort>();
 
         foreach (List<Vector3> face in _faces)
@@ -106,10 +108,14 @@ sealed class ConvexCell
                 normals.Add(normal.X);
                 normals.Add(normal.Y);
                 normals.Add(normal.Z);
-                colors.Add(117);
-                colors.Add(107);
-                colors.Add(97);
-                colors.Add(255);
+                colors.Add(look.R);
+                colors.Add(look.G);
+                colors.Add(look.B);
+                colors.Add((byte)(look.Rock * 255f));
+                texcoords.Add(look.Dirt);
+                texcoords.Add(look.Gold);
+                texcoords2.Add(look.Silver);
+                texcoords2.Add(look.Grass);
             }
 
             for (int i = 1; i < face.Count - 1; i++)
@@ -129,7 +135,9 @@ sealed class ConvexCell
             colors.ToArray(),
             indices.ToArray(),
             positions.Count / 3,
-            indices.Count);
+            indices.Count,
+            texcoords.ToArray(),
+            texcoords2.ToArray());
     }
 
     static List<Vector3> ClipPolygon(List<Vector3> face, Vector3 planePoint, Vector3 planeNormal, List<Vector3> cap)
