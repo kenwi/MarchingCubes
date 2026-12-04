@@ -61,6 +61,9 @@ public sealed class ToolsPanel
         var falloff = new Rectangle(panel.X + 14, strength.Y + 52, panel.Width - 28, 40);
         editing.Falloff = UiWidgets.ApplySlider(falloff, editing.Falloff, 0f, 1f, 3, ref _slider, mouse, down);
 
+        var chunks = new Rectangle(panel.X + 14, falloff.Y + 52, panel.Width - 28, 40);
+        editing.ChunkCount = (int)MathF.Round(UiWidgets.ApplySlider(chunks, editing.ChunkCount, 8f, 96f, 4, ref _slider, mouse, down));
+
         if (pressed && UiWidgets.Contains(ExplodeRect(panel), mouse))
             editing.RequestExplode();
 
@@ -101,13 +104,17 @@ public sealed class ToolsPanel
             new Rectangle(panel.X + 14, y + 112, panel.Width - 28, 40),
             "Falloff", editing.Falloff, 0f, 1f,
             editing.Falloff.ToString("0.00", CultureInfo.InvariantCulture));
+        UiWidgets.DrawSlider(
+            new Rectangle(panel.X + 14, y + 164, panel.Width - 28, 40),
+            "Chunks", editing.ChunkCount, 8f, 96f,
+            editing.ChunkCount.ToString(CultureInfo.InvariantCulture));
 
         string brush = editing.HasHit ? "Brush on surface" : "Brush missed";
-        Raylib.DrawText(brush, (int)panel.X + 14, (int)(y + 164), 16, UiWidgets.Muted);
+        Raylib.DrawText(brush, (int)panel.X + 14, (int)(y + 216), 16, UiWidgets.Muted);
         if (editing.Tool == SculptTool.Hemisphere)
-            Raylib.DrawText("Click places   G explodes", (int)panel.X + 14, (int)(y + 184), 16, UiWidgets.Text);
+            Raylib.DrawText("Click places   G explodes", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Text);
         else if (Brush.IsInstant(editing.Tool))
-            Raylib.DrawText("Click adds   Shift carves", (int)panel.X + 14, (int)(y + 184), 16, UiWidgets.Text);
+            Raylib.DrawText("Click adds   Shift carves", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Text);
         UiWidgets.Button(ExplodeRect(panel), "Explode  G", editing.Pending is not null, default, false);
     }
 
@@ -126,11 +133,11 @@ public sealed class ToolsPanel
     }
 
     static Rectangle ToggleRect() => new(Margin, Margin, 92, 28);
-    static Rectangle PanelRect() => new(Margin, Margin, Width, 620);
+    static Rectangle PanelRect() => new(Margin, Margin, Width, 700);
 
     static Rectangle ExplodeRect(Rectangle panel)
     {
         float tools = panel.Y + 44 + 40 * 7;
-        return new Rectangle(panel.X + 14, tools + 208, panel.Width - 28, 34);
+        return new Rectangle(panel.X + 14, tools + 260, panel.Width - 28, 34);
     }
 }

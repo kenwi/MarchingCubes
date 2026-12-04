@@ -7,6 +7,78 @@ using Raylib_cs;
 
 namespace MarchingCubes.Features.Debris;
 
+public enum DebrisKind
+{
+    Dirt = 0,
+    Rock = 1,
+    Gold = 2,
+    Silver = 3,
+    Grass = 4,
+}
+
+public readonly struct ChunkLook
+{
+    public byte R { get; }
+    public byte G { get; }
+    public byte B { get; }
+    public float Rock { get; }
+    public float Dirt { get; }
+    public float Gold { get; }
+    public float Silver { get; }
+    public float Grass { get; }
+
+    ChunkLook(byte r, byte g, byte b, float rock, float dirt, float gold, float silver, float grass)
+    {
+        R = r;
+        G = g;
+        B = b;
+        Rock = rock;
+        Dirt = dirt;
+        Gold = gold;
+        Silver = silver;
+        Grass = grass;
+    }
+
+    public static ChunkLook For(DebrisKind kind) => kind switch
+    {
+        DebrisKind.Dirt => new ChunkLook(107, 71, 41, 0f, 1f, 0f, 0f, 0f),
+        DebrisKind.Gold => new ChunkLook(235, 191, 71, 0f, 0f, 1f, 0f, 0f),
+        DebrisKind.Silver => new ChunkLook(194, 199, 209, 0f, 0f, 0f, 1f, 0f),
+        DebrisKind.Grass => new ChunkLook(77, 133, 61, 0f, 0f, 0f, 0f, 1f),
+        _ => new ChunkLook(117, 107, 97, 1f, 0f, 0f, 0f, 0f),
+    };
+
+    public static DebrisKind Dominant(int dirt, int rock, int gold, int silver, int grass = 0)
+    {
+        if (dirt + rock + gold + silver + grass == 0)
+            return DebrisKind.Rock;
+
+        int best = gold;
+        DebrisKind kind = DebrisKind.Gold;
+        if (silver > best)
+        {
+            best = silver;
+            kind = DebrisKind.Silver;
+        }
+
+        if (rock > best)
+        {
+            best = rock;
+            kind = DebrisKind.Rock;
+        }
+
+        if (dirt > best)
+        {
+            best = dirt;
+            kind = DebrisKind.Dirt;
+        }
+
+        if (grass > best)
+            kind = DebrisKind.Grass;
+        return kind;
+    }
+}
+
 public sealed class DebrisChunk
 {
     public MeshData Mesh { get; }
@@ -88,7 +160,7 @@ public sealed class DebrisField : IDisposable
 
     public IReadOnlyList<DebrisChunk> Chunks => _chunks;
 
-    public SampleAabb? Explode(DensityVolume volume, HemisphereSite site)
+    public SampleAabb? Explode(DensityVolume volume, HemisphereSite site, int chunkCount = 48)
     {
         if (site.Radius <= 0.05f)
             return null;
@@ -97,11 +169,12 @@ public sealed class DebrisField : IDisposable
         if (solid.Count == 0)
             return null;
 
-        List<Vector3> sites = PickSites(solid, site.Center, site.Radius);
+        List<Vector3> sites = PickSites(volume, site, solid, chunkCount);
+        ChunkLook[] looks = Vote(volume, solid, sites);
         var launches = new List<(Vector3 Origin, Vector3 Velocity, MeshData Mesh)>();
         for (int i = 0; i < sites.Count; i++)
         {
-            MeshData? mesh = BuildCell(site, sites, i);
+            MeshData? mesh = BuildCell(site, sites, i, looks[i]);
             if (mesh is null)
                 continue;
 
@@ -109,6 +182,7 @@ public sealed class DebrisField : IDisposable
             launches.Add((origin, Outward(volume, site, origin) * LaunchSpeed, mesh));
         }
 
+        FitToHemisphere(launches, site.Radius);
         SampleAabb bounds = Brush.CarveHemisphere(volume, site);
         for (int i = 0; i < launches.Count; i++)
             _chunks.Add(new DebrisChunk(launches[i].Mesh, launches[i].Origin, launches[i].Velocity, SpinAxis(i), SpinSpeed(i)));
@@ -181,37 +255,51 @@ public sealed class DebrisField : IDisposable
         return solid;
     }
 
-    static List<Vector3> PickSites(List<Vector3> solid, Vector3 center, float radius)
+    static List<Vector3> PickSites(DensityVolume volume, HemisphereSite site, List<Vector3> solid, int chunkCount)
     {
-        int wanted = Math.Clamp((int)MathF.Round(radius * 1.5f), 1, 24);
-        wanted = Math.Min(wanted, solid.Count);
+        Vector3 center = site.Center;
+        Vector3 axis = site.Axis.LengthSquared() < 1e-8f ? Vector3.UnitY : Vector3.Normalize(site.Axis);
+        var candidates = new List<Vector3>(solid);
+        int attempts = Math.Max(chunkCount * 16, 64);
+        for (int i = 0; i < attempts; i++)
+        {
+            Vector3 point = SampleHemisphere(center, axis, site.Radius, i + 1);
+            int x = (int)MathF.Round(point.X);
+            int y = (int)MathF.Round(point.Y);
+            int z = (int)MathF.Round(point.Z);
+            if (volume.Get(x, y, z) <= 0f)
+                continue;
+            candidates.Add(point);
+        }
+
+        int wanted = Math.Clamp(chunkCount, 1, candidates.Count);
         var chosen = new List<Vector3>(wanted);
-        var used = new bool[solid.Count];
+        var used = new bool[candidates.Count];
         int first = 0;
         float nearest = float.MaxValue;
-        for (int i = 0; i < solid.Count; i++)
+        for (int i = 0; i < candidates.Count; i++)
         {
-            float distance = Vector3.DistanceSquared(solid[i], center);
+            float distance = Vector3.DistanceSquared(candidates[i], center);
             if (distance >= nearest)
                 continue;
             nearest = distance;
             first = i;
         }
 
-        chosen.Add(solid[first]);
+        chosen.Add(candidates[first]);
         used[first] = true;
         while (chosen.Count < wanted)
         {
             int best = -1;
             float bestDistance = -1f;
-            for (int i = 0; i < solid.Count; i++)
+            for (int i = 0; i < candidates.Count; i++)
             {
                 if (used[i])
                     continue;
 
                 float distance = float.MaxValue;
-                foreach (Vector3 site in chosen)
-                    distance = MathF.Min(distance, Vector3.DistanceSquared(solid[i], site));
+                foreach (Vector3 picked in chosen)
+                    distance = MathF.Min(distance, Vector3.DistanceSquared(candidates[i], picked));
                 if (distance <= bestDistance)
                     continue;
                 bestDistance = distance;
@@ -220,14 +308,168 @@ public sealed class DebrisField : IDisposable
 
             if (best < 0)
                 break;
-            chosen.Add(solid[best]);
+            chosen.Add(candidates[best]);
             used[best] = true;
         }
 
         return chosen;
     }
 
-    static MeshData? BuildCell(HemisphereSite site, List<Vector3> sites, int index)
+    static Vector3 SampleHemisphere(Vector3 center, Vector3 axis, float radius, int index)
+    {
+        float along = Hash(index * 3 + 1) * 2f - 1f;
+        float theta = Hash(index * 3 + 2) * MathF.Tau;
+        float ring = MathF.Sqrt(MathF.Max(0f, 1f - along * along));
+        var direction = new Vector3(ring * MathF.Cos(theta), along, ring * MathF.Sin(theta));
+        if (Vector3.Dot(direction, axis) > 0f)
+            direction = -direction;
+        float distance = radius * MathF.Cbrt(Hash(index * 3 + 3)) * 0.96f;
+        return center + direction * distance;
+    }
+
+    static ChunkLook[] Vote(DensityVolume volume, List<Vector3> solid, List<Vector3> sites)
+    {
+        var counts = new int[sites.Count * 5];
+        foreach (Vector3 point in solid)
+        {
+            int site = Nearest(point, sites);
+            DebrisKind kind = KindAt(volume, point);
+            counts[site * 5 + (int)kind]++;
+        }
+
+        var looks = new ChunkLook[sites.Count];
+        for (int i = 0; i < sites.Count; i++)
+        {
+            int dirt = counts[i * 5 + (int)DebrisKind.Dirt];
+            int rock = counts[i * 5 + (int)DebrisKind.Rock];
+            int gold = counts[i * 5 + (int)DebrisKind.Gold];
+            int silver = counts[i * 5 + (int)DebrisKind.Silver];
+            int grass = counts[i * 5 + (int)DebrisKind.Grass];
+            DebrisKind kind = dirt + rock + gold + silver + grass == 0
+                ? KindAt(volume, sites[i])
+                : ChunkLook.Dominant(dirt, rock, gold, silver, grass);
+            looks[i] = ChunkLook.For(kind);
+        }
+
+        return looks;
+    }
+
+    static int Nearest(Vector3 point, List<Vector3> sites)
+    {
+        int best = 0;
+        float bestDistance = float.MaxValue;
+        for (int i = 0; i < sites.Count; i++)
+        {
+            float distance = Vector3.DistanceSquared(point, sites[i]);
+            if (distance >= bestDistance)
+                continue;
+            bestDistance = distance;
+            best = i;
+        }
+
+        return best;
+    }
+
+    static DebrisKind KindAt(DensityVolume volume, Vector3 point)
+    {
+        int x = (int)MathF.Round(point.X);
+        int z = (int)MathF.Round(point.Z);
+        if (!volume.TryGetGroundHeight(x, z, out float ground))
+            return DebrisKind.Rock;
+
+        float depth = ground - point.Y;
+        OreKind ore = OreField.At(point, ground);
+        if (ore == OreKind.Gold)
+            return DebrisKind.Gold;
+        if (ore == OreKind.Silver)
+            return DebrisKind.Silver;
+        if (depth < 0.55f)
+            return DebrisKind.Grass;
+        return depth < 2f ? DebrisKind.Dirt : DebrisKind.Rock;
+    }
+
+    static void FitToHemisphere(List<(Vector3 Origin, Vector3 Velocity, MeshData Mesh)> launches, float radius)
+    {
+        float target = 2f / 3f * MathF.PI * radius * radius * radius;
+        float solid = 0f;
+        float boxes = 0f;
+        foreach ((Vector3 _, Vector3 _, MeshData mesh) in launches)
+        {
+            solid += MeshVolume(mesh);
+            boxes += BoxVolume(mesh);
+        }
+
+        // The wedges are much bulkier than the material inside them. Fit the outer
+        // boxes into the half sphere, and never let the solid material exceed it either.
+        float measured = MathF.Max(solid, boxes);
+        if (measured <= target || measured < 1e-4f)
+            return;
+
+        float scale = MathF.Cbrt(target / measured);
+        foreach ((Vector3 _, Vector3 _, MeshData mesh) in launches)
+            ScaleAboutCentroid(mesh, scale);
+    }
+
+    static float BoxVolume(MeshData mesh)
+    {
+        if (mesh.VertexCount == 0)
+            return 0f;
+
+        Vector3 min = new(float.MaxValue);
+        Vector3 max = new(float.MinValue);
+        for (int i = 0; i < mesh.VertexCount; i++)
+        {
+            var point = new Vector3(mesh.Positions[i * 3], mesh.Positions[i * 3 + 1], mesh.Positions[i * 3 + 2]);
+            min = Vector3.Min(min, point);
+            max = Vector3.Max(max, point);
+        }
+
+        Vector3 size = max - min;
+        return size.X * size.Y * size.Z;
+    }
+
+    static float MeshVolume(MeshData mesh)
+    {
+        double sum = 0;
+        for (int i = 0; i < mesh.IndexCount; i += 3)
+        {
+            int a = mesh.Indices[i] * 3;
+            int b = mesh.Indices[i + 1] * 3;
+            int c = mesh.Indices[i + 2] * 3;
+            var va = new Vector3(mesh.Positions[a], mesh.Positions[a + 1], mesh.Positions[a + 2]);
+            var vb = new Vector3(mesh.Positions[b], mesh.Positions[b + 1], mesh.Positions[b + 2]);
+            var vc = new Vector3(mesh.Positions[c], mesh.Positions[c + 1], mesh.Positions[c + 2]);
+            sum += Vector3.Dot(va, Vector3.Cross(vb, vc));
+        }
+
+        return MathF.Abs((float)(sum / 6.0));
+    }
+
+    static void ScaleAboutCentroid(MeshData mesh, float scale)
+    {
+        Vector3 centroid = Vector3.Zero;
+        int count = mesh.VertexCount;
+        if (count == 0)
+            return;
+
+        for (int i = 0; i < count; i++)
+        {
+            centroid.X += mesh.Positions[i * 3];
+            centroid.Y += mesh.Positions[i * 3 + 1];
+            centroid.Z += mesh.Positions[i * 3 + 2];
+        }
+
+        centroid /= count;
+        for (int i = 0; i < count; i++)
+        {
+            int p = i * 3;
+            mesh.Positions[p] = centroid.X + (mesh.Positions[p] - centroid.X) * scale;
+            mesh.Positions[p + 1] = centroid.Y + (mesh.Positions[p + 1] - centroid.Y) * scale;
+            mesh.Positions[p + 2] = centroid.Z + (mesh.Positions[p + 2] - centroid.Z) * scale;
+        }
+    }
+
+    static MeshData? BuildCell(HemisphereSite site, List<Vector3> sites, int index, ChunkLook look)
     {
         Vector3 axis = site.Axis.LengthSquared() < 1e-8f ? Vector3.UnitY : Vector3.Normalize(site.Axis);
         ConvexCell cell = ConvexCell.FromBox(site.Center, site.Radius * 1.05f);
@@ -246,7 +488,7 @@ public sealed class DebrisField : IDisposable
                 return null;
         }
 
-        return cell.Build(origin);
+        return cell.Build(origin, look);
     }
 
     static bool ClipHemisphere(ConvexCell cell, Vector3 center, Vector3 axis, float radius)

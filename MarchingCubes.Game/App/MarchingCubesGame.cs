@@ -101,7 +101,7 @@ public sealed class MarchingCubesGame : GameBase
         if (_editing.ConsumeExplode() && _editing.Pending is HemisphereSite site)
         {
             _editing.ClearPending();
-            if (_debris.Explode(_volume, site) is SampleAabb blast)
+            if (_debris.Explode(_volume, site, _editing.ChunkCount) is SampleAabb blast)
             {
                 MarkEdited(blast);
                 _physics.Prepare(_camera.Position);
@@ -140,7 +140,8 @@ public sealed class MarchingCubesGame : GameBase
             DrawHemisphereWire(pending.Center, pending.Axis, pending.Radius, new Color((byte)240, (byte)120, (byte)48, (byte)255));
         if (!_camera.OreOnly && _editing.HasHit && _editing.Tool == SculptTool.Hemisphere)
             DrawHemisphereWire(_editing.HitPoint, _editing.HitNormal, _editing.Radius, new Color((byte)255, (byte)210, (byte)90, (byte)255));
-        _debris.Draw(_renderer.UnlitMaterial);
+        _renderer.PrepareLit(_camera);
+        _debris.Draw(_renderer.LitMaterial);
         if (!_camera.OreOnly && _editing.HasHit && _editing.Tool != SculptTool.Hemisphere)
         {
             bool carve = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift);

@@ -28,10 +28,12 @@ public sealed class TerrainRenderer : IDisposable
     Texture2D _dirt;
     Texture2D _gold;
     Texture2D _silver;
+    Texture2D _grass;
     int _rockLoc = -1;
     int _dirtLoc = -1;
     int _goldLoc = -1;
     int _silverLoc = -1;
+    int _grassLoc = -1;
     readonly List<GpuMesh> _oreMeshes = new();
     object? _uploadedOre;
     int _uploadedOreCount;
@@ -107,16 +109,19 @@ public sealed class TerrainRenderer : IDisposable
         _dirt = LoadPng("dirt.png");
         _gold = LoadPng("gold.png");
         _silver = LoadPng("silver.png");
+        _grass = LoadPng("grass.png");
         _rockLoc = Raylib.GetShaderLocation(_lit, "texture0");
         _dirtLoc = Raylib.GetShaderLocation(_lit, "texture1");
         _goldLoc = Raylib.GetShaderLocation(_lit, "texture2");
         _silverLoc = Raylib.GetShaderLocation(_lit, "texture3");
+        _grassLoc = Raylib.GetShaderLocation(_lit, "texture4");
         unsafe
         {
             _lit.Locs[(int)ShaderLocationIndex.MapAlbedo] = _rockLoc;
             _lit.Locs[(int)ShaderLocationIndex.MapMetalness] = _dirtLoc;
             _lit.Locs[(int)ShaderLocationIndex.MapNormal] = _goldLoc;
             _lit.Locs[(int)ShaderLocationIndex.MapRoughness] = _silverLoc;
+            _lit.Locs[(int)ShaderLocationIndex.MapOcclusion] = _grassLoc;
         }
         _litMaterial = Raylib.LoadMaterialDefault();
         _wireMaterial = Raylib.LoadMaterialDefault();
@@ -127,6 +132,7 @@ public sealed class TerrainRenderer : IDisposable
         Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Metalness, _dirt);
         Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Normal, _gold);
         Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Roughness, _silver);
+        Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Occlusion, _grass);
         _wireMaterial.Shader = _wire;
         _decalMaterial.Shader = _decal;
         _colorMaterial.Shader = _color;
@@ -184,16 +190,7 @@ public sealed class TerrainRenderer : IDisposable
         if (!_ready)
             return;
 
-        ApplySun();
-        ApplyHeadlamp(camera);
-        if (_rockLoc >= 0)
-            Raylib.SetShaderValueTexture(_lit, _rockLoc, _rock);
-        if (_dirtLoc >= 0)
-            Raylib.SetShaderValueTexture(_lit, _dirtLoc, _dirt);
-        if (_goldLoc >= 0)
-            Raylib.SetShaderValueTexture(_lit, _goldLoc, _gold);
-        if (_silverLoc >= 0)
-            Raylib.SetShaderValueTexture(_lit, _silverLoc, _silver);
+        PrepareLit(camera);
         MeshDebugView view = octree.Params.DebugView;
         if (view != MeshDebugView.Wireframe)
             octree.Draw(_litMaterial);
@@ -236,6 +233,26 @@ public sealed class TerrainRenderer : IDisposable
     }
 
     public Material UnlitMaterial => _colorMaterial;
+    public Material LitMaterial => _litMaterial;
+
+    public void PrepareLit(CameraFeature camera)
+    {
+        if (!_ready)
+            return;
+
+        ApplySun();
+        ApplyHeadlamp(camera);
+        if (_rockLoc >= 0)
+            Raylib.SetShaderValueTexture(_lit, _rockLoc, _rock);
+        if (_dirtLoc >= 0)
+            Raylib.SetShaderValueTexture(_lit, _dirtLoc, _dirt);
+        if (_goldLoc >= 0)
+            Raylib.SetShaderValueTexture(_lit, _goldLoc, _gold);
+        if (_silverLoc >= 0)
+            Raylib.SetShaderValueTexture(_lit, _silverLoc, _silver);
+        if (_grassLoc >= 0)
+            Raylib.SetShaderValueTexture(_lit, _grassLoc, _grass);
+    }
 
     public void DrawOre(object source, IReadOnlyList<MeshData> meshes)
     {
@@ -275,6 +292,7 @@ public sealed class TerrainRenderer : IDisposable
         Raylib.UnloadTexture(_dirt);
         Raylib.UnloadTexture(_gold);
         Raylib.UnloadTexture(_silver);
+        Raylib.UnloadTexture(_grass);
         foreach (GpuMesh mesh in _oreMeshes)
             mesh.Dispose();
         _oreMeshes.Clear();
@@ -315,6 +333,8 @@ public sealed class TerrainRenderer : IDisposable
             Raylib.GetShaderLocationAttrib(shader, "vertexNormal");
         shader.Locs[(int)ShaderLocationIndex.VertexColor] =
             Raylib.GetShaderLocationAttrib(shader, "vertexColor");
+        shader.Locs[(int)ShaderLocationIndex.MatrixModel] =
+            Raylib.GetShaderLocation(shader, "matModel");
     }
 
     static unsafe void BindColorShader(Shader shader)
