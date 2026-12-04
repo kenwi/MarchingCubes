@@ -41,10 +41,12 @@ public sealed class GpuMesh : IDisposable
         _uploaded = true;
     }
 
-    public void Draw(Material material)
+    public void Draw(Material material) => Draw(material, System.Numerics.Matrix4x4.Identity);
+
+    public void Draw(Material material, System.Numerics.Matrix4x4 transform)
     {
         if (_uploaded)
-            Raylib.DrawMesh(_mesh, material, System.Numerics.Matrix4x4.Identity);
+            Raylib.DrawMesh(_mesh, material, transform);
     }
 
     public void Dispose()

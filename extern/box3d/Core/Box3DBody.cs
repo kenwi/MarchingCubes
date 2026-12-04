@@ -1,3 +1,4 @@
+using System;
 using Box3D.Interop;
 
 namespace Box3D
@@ -98,6 +99,30 @@ namespace Box3D
         {
             var hull = B3Api.b3MakeBoxHull(halfX, halfY, halfZ);
             return new Box3DShape(B3Api.b3CreateHullShape(Id, in def, in hull));
+        }
+
+        /// <summary>
+        /// Convex hull from a local point cloud. The native hull is copied onto the body, then freed.
+        /// </summary>
+        public unsafe Box3DShape AddHull(ReadOnlySpan<B3Vec3> points, in B3ShapeDef def)
+        {
+            if (points.Length < 4)
+                return default;
+
+            fixed (B3Vec3* ptr = points)
+            {
+                IntPtr hull = B3Api.b3CreateHull(ptr, points.Length, 255);
+                if (hull == IntPtr.Zero)
+                    return default;
+                try
+                {
+                    return new Box3DShape(B3Api.b3CreateHullShape(Id, in def, hull));
+                }
+                finally
+                {
+                    B3Api.b3DestroyHull(hull);
+                }
+            }
         }
 
         /// <summary>Add a triangle-mesh shape. The mesh data is shared; keep the <see cref="Box3DMesh"/> alive.</summary>

@@ -175,6 +175,15 @@ namespace Box3D.Interop
         public static extern B3ShapeId b3CreateHullShape(B3BodyId bodyId, in B3ShapeDef def, in B3BoxHull hull);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        public static extern B3ShapeId b3CreateHullShape(B3BodyId bodyId, in B3ShapeDef def, IntPtr hull);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        public static extern IntPtr b3CreateHull(B3Vec3* points, int pointCount, int maxVertices);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        public static extern void b3DestroyHull(IntPtr hull);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         public static extern B3ShapeId b3CreateMeshShape(B3BodyId bodyId, in B3ShapeDef def, IntPtr meshData, B3Vec3 scale);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
