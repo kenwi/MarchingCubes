@@ -112,10 +112,10 @@ public sealed class ToolsPanel
         string brush = editing.HasHit ? "Brush on surface" : "Brush missed";
         Raylib.DrawText(brush, (int)panel.X + 14, (int)(y + 216), 16, UiWidgets.Muted);
         if (editing.Tool == SculptTool.Hemisphere)
-            Raylib.DrawText("Click places   G explodes", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Text);
+            Raylib.DrawText("Click adds   G explodes all", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Text);
         else if (Brush.IsInstant(editing.Tool))
             Raylib.DrawText("Click adds   Shift carves", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Text);
-        UiWidgets.Button(ExplodeRect(panel), "Explode  G", editing.Pending is not null, default, false);
+        UiWidgets.Button(ExplodeRect(panel), "Explode  G", editing.Planted.Count > 0, default, false);
     }
 
     static void PickTool(EditingFeature editing, SculptTool tool, float y, Vector2 mouse, bool pressed)

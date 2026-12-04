@@ -17,8 +17,10 @@ public sealed class EditingFeature
     public bool HasHit { get; private set; }
     public Vector3 HitPoint { get; private set; }
     public Vector3 HitNormal { get; private set; } = Vector3.UnitY;
-    public HemisphereSite? Pending { get; private set; }
+    readonly List<HemisphereSite> _planted = new();
+    public IReadOnlyList<HemisphereSite> Planted => _planted;
     bool _explodeRequested;
+    const int MaxPlanted = 12;
 
     public void HandleKeys()
     {
@@ -80,7 +82,9 @@ public sealed class EditingFeature
             {
                 Vector3 axis = HitNormal;
                 axis = axis.LengthSquared() < 1e-8f ? Vector3.UnitY : Vector3.Normalize(axis);
-                Pending = new HemisphereSite(HitPoint, axis, Radius);
+                if (_planted.Count >= MaxPlanted)
+                    _planted.RemoveAt(0);
+                _planted.Add(new HemisphereSite(HitPoint, axis, Radius));
             }
 
             return null;
@@ -106,5 +110,12 @@ public sealed class EditingFeature
         return requested;
     }
 
-    public void ClearPending() => Pending = null;
+    public HemisphereSite[] TakePlanted()
+    {
+        if (_planted.Count == 0)
+            return [];
+        var copy = _planted.ToArray();
+        _planted.Clear();
+        return copy;
+    }
 }

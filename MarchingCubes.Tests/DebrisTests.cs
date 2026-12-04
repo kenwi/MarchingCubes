@@ -214,6 +214,43 @@ public class DebrisTests
     }
 
     [Fact]
+    public void OverlappingHemispheresShareTheSolid()
+    {
+        var separate = new DensityVolume();
+        separate.FillPlane(40f);
+        var shared = new DensityVolume();
+        shared.FillPlane(40f);
+        var first = new HemisphereSite(new Vector3(30f, 40f, 30f), Vector3.UnitY, 6f);
+        var second = new HemisphereSite(new Vector3(33f, 40f, 30f), Vector3.UnitY, 6f);
+
+        using var one = new DebrisField();
+        using var two = new DebrisField();
+        Assert.NotNull(one.Explode(separate, first, 16));
+        Assert.NotNull(two.Explode(shared, new[] { first, second }, 16));
+
+        float single = SolidVolume(one);
+        float both = SolidVolume(two);
+        Assert.True(both > single);
+        Assert.True(both < single * 1.75f);
+
+        int removed = 0;
+        for (int z = 20; z <= 45; z++)
+            for (int y = 30; y <= 42; y++)
+                for (int x = 20; x <= 45; x++)
+                    if (shared.Get(x, y, z) <= 0f && (first.Contains(new Vector3(x, y, z)) || second.Contains(new Vector3(x, y, z))))
+                        removed++;
+        Assert.True(both < removed);
+    }
+
+    static float SolidVolume(DebrisField field)
+    {
+        float sum = 0f;
+        foreach (DebrisChunk chunk in field.Chunks)
+            sum += MeshVolume(chunk.Mesh);
+        return sum;
+    }
+
+    [Fact]
     public void EmptyHemisphereLeavesTheVolumeAlone()
     {
         var volume = new DensityVolume();
