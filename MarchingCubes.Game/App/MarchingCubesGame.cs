@@ -98,14 +98,15 @@ public sealed class MarchingCubesGame : GameBase
         SampleAabb? edited = _editing.Apply(_volume, aim, _camera.Mode, captured, overUi, deltaTime);
         if (edited is SampleAabb box)
             MarkEdited(box);
-        if (_editing.ConsumeExplode() && _editing.Pending is HemisphereSite site)
+        if (_editing.ConsumeExplode())
         {
-            _editing.ClearPending();
-            if (_debris.Explode(_volume, site, _editing.ChunkCount) is SampleAabb blast)
+            HemisphereSite[] planted = _editing.TakePlanted();
+            if (planted.Length > 0 && _debris.Explode(_volume, planted, _editing.ChunkCount) is SampleAabb blast)
             {
                 MarkEdited(blast);
                 _physics.Prepare(_camera.Position);
-                _physics.Prepare(site.Center);
+                foreach (HemisphereSite site in planted)
+                    _physics.Prepare(site.Center);
             }
         }
 
@@ -136,7 +137,7 @@ public sealed class MarchingCubesGame : GameBase
             _renderer.DrawOre(_ore, _ore.Meshes);
         else
             _renderer.Draw(_octree, _camera);
-        if (_editing.Pending is HemisphereSite pending)
+        foreach (HemisphereSite pending in _editing.Planted)
             DrawHemisphereWire(pending.Center, pending.Axis, pending.Radius, new Color((byte)240, (byte)120, (byte)48, (byte)255));
         if (!_camera.OreOnly && _editing.HasHit && _editing.Tool == SculptTool.Hemisphere)
             DrawHemisphereWire(_editing.HitPoint, _editing.HitNormal, _editing.Radius, new Color((byte)255, (byte)210, (byte)90, (byte)255));

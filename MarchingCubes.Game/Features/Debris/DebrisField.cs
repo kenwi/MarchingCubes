@@ -160,30 +160,64 @@ public sealed class DebrisField : IDisposable
 
     public IReadOnlyList<DebrisChunk> Chunks => _chunks;
 
-    public SampleAabb? Explode(DensityVolume volume, HemisphereSite site, int chunkCount = 48)
+    public SampleAabb? Explode(DensityVolume volume, HemisphereSite site, int chunkCount = 48) =>
+        Explode(volume, new[] { site }, chunkCount);
+
+    public SampleAabb? Explode(DensityVolume volume, IReadOnlyList<HemisphereSite> sites, int chunkCount = 48)
     {
-        if (site.Radius <= 0.05f)
-            return null;
-
-        List<Vector3> solid = CollectSolid(volume, site);
-        if (solid.Count == 0)
-            return null;
-
-        List<Vector3> sites = PickSites(volume, site, solid, chunkCount);
-        ChunkLook[] looks = Vote(volume, solid, sites);
-        var launches = new List<(Vector3 Origin, Vector3 Velocity, MeshData Mesh)>();
-        for (int i = 0; i < sites.Count; i++)
+        var domes = new List<HemisphereSite>(sites.Count);
+        foreach (HemisphereSite site in sites)
         {
-            MeshData? mesh = BuildCell(site, sites, i, looks[i]);
-            if (mesh is null)
-                continue;
-
-            Vector3 origin = sites[i];
-            launches.Add((origin, Outward(volume, site, origin) * LaunchSpeed, mesh));
+            if (site.Radius > 0.05f)
+                domes.Add(site);
         }
 
-        FitToHemisphere(launches, site.Radius);
-        SampleAabb bounds = Brush.CarveHemisphere(volume, site);
+        if (domes.Count == 0)
+            return null;
+
+        List<Vector3>[] owned = Partition(volume, domes);
+        bool any = false;
+        foreach (List<Vector3> group in owned)
+        {
+            if (group.Count > 0)
+                any = true;
+        }
+
+        if (!any)
+            return null;
+
+        var launches = new List<(Vector3 Origin, Vector3 Velocity, MeshData Mesh)>();
+        for (int dome = 0; dome < domes.Count; dome++)
+        {
+            if (owned[dome].Count == 0)
+                continue;
+
+            HemisphereSite site = domes[dome];
+            List<Vector3> seeds = PickSites(volume, site, owned[dome], chunkCount);
+            ChunkLook[] looks = Vote(volume, owned[dome], seeds);
+            var local = new List<(Vector3 Origin, Vector3 Velocity, MeshData Mesh)>();
+            for (int i = 0; i < seeds.Count; i++)
+            {
+                MeshData? mesh = BuildCell(site, domes, seeds, i, looks[i]);
+                if (mesh is null)
+                    continue;
+
+                Vector3 origin = seeds[i];
+                local.Add((origin, Outward(volume, site, origin) * LaunchSpeed, mesh));
+            }
+
+            float hemisphere = 2f / 3f * MathF.PI * site.Radius * site.Radius * site.Radius;
+            FitToHemisphere(local, MathF.Min(hemisphere, owned[dome].Count));
+            launches.AddRange(local);
+        }
+
+        SampleAabb? bounds = null;
+        foreach (HemisphereSite site in domes)
+        {
+            SampleAabb carved = Brush.CarveHemisphere(volume, site);
+            bounds = bounds is null ? carved : Union(bounds.Value, carved);
+        }
+
         for (int i = 0; i < launches.Count; i++)
             _chunks.Add(new DebrisChunk(launches[i].Mesh, launches[i].Origin, launches[i].Velocity, SpinAxis(i), SpinSpeed(i)));
 
@@ -229,31 +263,75 @@ public sealed class DebrisField : IDisposable
         _chunks.Clear();
     }
 
-    static List<Vector3> CollectSolid(DensityVolume volume, HemisphereSite site)
+    static List<Vector3>[] Partition(DensityVolume volume, List<HemisphereSite> domes)
     {
-        float reach = site.Radius;
-        int x0 = Math.Clamp((int)MathF.Floor(site.Center.X - reach), 0, DensityVolume.Extent);
-        int y0 = Math.Clamp((int)MathF.Floor(site.Center.Y - reach), 0, DensityVolume.Extent);
-        int z0 = Math.Clamp((int)MathF.Floor(site.Center.Z - reach), 0, DensityVolume.Extent);
-        int x1 = Math.Clamp((int)MathF.Ceiling(site.Center.X + reach), 0, DensityVolume.Extent);
-        int y1 = Math.Clamp((int)MathF.Ceiling(site.Center.Y + reach), 0, DensityVolume.Extent);
-        int z1 = Math.Clamp((int)MathF.Ceiling(site.Center.Z + reach), 0, DensityVolume.Extent);
-        var solid = new List<Vector3>();
+        int x0 = int.MaxValue;
+        int y0 = int.MaxValue;
+        int z0 = int.MaxValue;
+        int x1 = int.MinValue;
+        int y1 = int.MinValue;
+        int z1 = int.MinValue;
+        foreach (HemisphereSite site in domes)
+        {
+            float reach = site.Radius;
+            x0 = Math.Min(x0, (int)MathF.Floor(site.Center.X - reach));
+            y0 = Math.Min(y0, (int)MathF.Floor(site.Center.Y - reach));
+            z0 = Math.Min(z0, (int)MathF.Floor(site.Center.Z - reach));
+            x1 = Math.Max(x1, (int)MathF.Ceiling(site.Center.X + reach));
+            y1 = Math.Max(y1, (int)MathF.Ceiling(site.Center.Y + reach));
+            z1 = Math.Max(z1, (int)MathF.Ceiling(site.Center.Z + reach));
+        }
+
+        x0 = Math.Clamp(x0, 0, DensityVolume.Extent);
+        y0 = Math.Clamp(y0, 0, DensityVolume.Extent);
+        z0 = Math.Clamp(z0, 0, DensityVolume.Extent);
+        x1 = Math.Clamp(x1, 0, DensityVolume.Extent);
+        y1 = Math.Clamp(y1, 0, DensityVolume.Extent);
+        z1 = Math.Clamp(z1, 0, DensityVolume.Extent);
+
+        var groups = new List<Vector3>[domes.Count];
+        for (int i = 0; i < groups.Length; i++)
+            groups[i] = new List<Vector3>();
+
         for (int z = z0; z <= z1; z++)
         {
             for (int y = y0; y <= y1; y++)
             {
                 for (int x = x0; x <= x1; x++)
                 {
+                    if (volume.Get(x, y, z) <= 0f)
+                        continue;
+
                     var point = new Vector3(x, y, z);
-                    if (site.Contains(point) && volume.Get(x, y, z) > 0f)
-                        solid.Add(point);
+                    int owner = -1;
+                    float best = float.MaxValue;
+                    for (int i = 0; i < domes.Count; i++)
+                    {
+                        if (!domes[i].Contains(point))
+                            continue;
+                        float distance = Vector3.DistanceSquared(point, domes[i].Center);
+                        if (distance >= best)
+                            continue;
+                        best = distance;
+                        owner = i;
+                    }
+
+                    if (owner >= 0)
+                        groups[owner].Add(point);
                 }
             }
         }
 
-        return solid;
+        return groups;
     }
+
+    static SampleAabb Union(SampleAabb a, SampleAabb b) => new(
+        Math.Min(a.X0, b.X0),
+        Math.Min(a.Y0, b.Y0),
+        Math.Min(a.Z0, b.Z0),
+        Math.Max(a.X1, b.X1),
+        Math.Max(a.Y1, b.Y1),
+        Math.Max(a.Z1, b.Z1));
 
     static List<Vector3> PickSites(DensityVolume volume, HemisphereSite site, List<Vector3> solid, int chunkCount)
     {
@@ -388,9 +466,8 @@ public sealed class DebrisField : IDisposable
         return depth < 2f ? DebrisKind.Dirt : DebrisKind.Rock;
     }
 
-    static void FitToHemisphere(List<(Vector3 Origin, Vector3 Velocity, MeshData Mesh)> launches, float radius)
+    static void FitToHemisphere(List<(Vector3 Origin, Vector3 Velocity, MeshData Mesh)> launches, float target)
     {
-        float target = 2f / 3f * MathF.PI * radius * radius * radius;
         float solid = 0f;
         float boxes = 0f;
         foreach ((Vector3 _, Vector3 _, MeshData mesh) in launches)
@@ -469,12 +546,21 @@ public sealed class DebrisField : IDisposable
         }
     }
 
-    static MeshData? BuildCell(HemisphereSite site, List<Vector3> sites, int index, ChunkLook look)
+    static MeshData? BuildCell(HemisphereSite site, List<HemisphereSite> domes, List<Vector3> sites, int index, ChunkLook look)
     {
         Vector3 axis = site.Axis.LengthSquared() < 1e-8f ? Vector3.UnitY : Vector3.Normalize(site.Axis);
         ConvexCell cell = ConvexCell.FromBox(site.Center, site.Radius * 1.05f);
         if (!ClipHemisphere(cell, site.Center, axis, site.Radius))
             return null;
+
+        foreach (HemisphereSite other in domes)
+        {
+            Vector3 away = other.Center - site.Center;
+            if (away.LengthSquared() < 1e-4f)
+                continue;
+            if (!cell.Clip((site.Center + other.Center) * 0.5f, away))
+                return null;
+        }
 
         Vector3 origin = sites[index];
         for (int other = 0; other < sites.Count; other++)
