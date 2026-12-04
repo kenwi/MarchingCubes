@@ -153,5 +153,29 @@ public sealed class DensityVolume
         }
     }
 
+    public void CopyState(Span<short> samples, Span<float> ground, out bool hasGround, out int gold, out int silver)
+    {
+        if (samples.Length != _samples.Length || ground.Length != _ground.Length)
+            throw new ArgumentException("Map state buffers do not match this volume.");
+
+        _samples.AsSpan().CopyTo(samples);
+        _ground.AsSpan().CopyTo(ground);
+        hasGround = _hasGround;
+        gold = GoldCollected;
+        silver = SilverCollected;
+    }
+
+    public void Restore(ReadOnlySpan<short> samples, ReadOnlySpan<float> ground, bool hasGround, int gold, int silver)
+    {
+        if (samples.Length != _samples.Length || ground.Length != _ground.Length)
+            throw new ArgumentException("Map state buffers do not match this volume.");
+
+        samples.CopyTo(_samples);
+        ground.CopyTo(_ground);
+        _hasGround = hasGround;
+        GoldCollected = gold;
+        SilverCollected = silver;
+    }
+
     static int Index(int x, int y, int z) => x + Resolution * (y + Resolution * z);
 }

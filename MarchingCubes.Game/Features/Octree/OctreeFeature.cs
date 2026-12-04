@@ -39,6 +39,23 @@ public sealed class OctreeFeature : IDisposable
         Recount();
     }
 
+    public void Reload(Vector3 camera)
+    {
+        if (_volume is null)
+            return;
+
+        _surface.Rebuild(_volume);
+        _residency.MarkAll();
+        _queue.Clear();
+        _queued.Clear();
+        Select(camera);
+        while (RemeshOne())
+        {
+        }
+
+        Recount();
+    }
+
     public void MarkEdited(int x0, int y0, int z0, int x1, int y1, int z1)
     {
         if (_volume is null)

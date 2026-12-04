@@ -62,6 +62,17 @@ public sealed class PhysicsFeature : IDisposable
         }
     }
 
+    public void ClearDebris()
+    {
+        foreach (Box3DBody body in _debris)
+        {
+            if (body.IsValid)
+                body.Destroy();
+        }
+
+        _debris.Clear();
+    }
+
     public void MarkEdited(int x0, int y0, int z0, int x1, int y1, int z1)
     {
         if (!IsActive)
@@ -300,13 +311,7 @@ public sealed class PhysicsFeature : IDisposable
 
     public void Dispose()
     {
-        foreach (Box3DBody body in _debris)
-        {
-            if (body.IsValid)
-                body.Destroy();
-        }
-
-        _debris.Clear();
+        ClearDebris();
         foreach (CollisionChunk chunk in _chunks.Values)
             chunk.Destroy();
         _chunks.Clear();
