@@ -8,4 +8,5 @@ public enum SculptTool
     Flatten = 3,
     Sphere = 4,
     Box = 5,
+    Hemisphere = 6,
 }

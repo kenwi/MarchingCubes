@@ -49,6 +49,8 @@ public sealed class ToolsPanel
         y += 40;
         PickTool(editing, SculptTool.Box, y, mouse, pressed);
         y += 40;
+        PickTool(editing, SculptTool.Hemisphere, y, mouse, pressed);
+        y += 40;
 
         var radius = new Rectangle(panel.X + 14, y + 8, panel.Width - 28, 40);
         editing.Radius = UiWidgets.ApplySlider(radius, editing.Radius, 0.5f, 16f, 1, ref _slider, mouse, down);
@@ -58,6 +60,9 @@ public sealed class ToolsPanel
 
         var falloff = new Rectangle(panel.X + 14, strength.Y + 52, panel.Width - 28, 40);
         editing.Falloff = UiWidgets.ApplySlider(falloff, editing.Falloff, 0f, 1f, 3, ref _slider, mouse, down);
+
+        if (pressed && UiWidgets.Contains(ExplodeRect(panel), mouse))
+            editing.RequestExplode();
 
         CapturesPointer = UiWidgets.Contains(panel, mouse) || _slider != 0;
     }
@@ -82,6 +87,7 @@ public sealed class ToolsPanel
         DrawTool(editing, SculptTool.Flatten, "Flatten  4", ref y);
         DrawTool(editing, SculptTool.Sphere, "Sphere  5", ref y);
         DrawTool(editing, SculptTool.Box, "Box  6", ref y);
+        DrawTool(editing, SculptTool.Hemisphere, "Hemisphere  7", ref y);
 
         UiWidgets.DrawSlider(
             new Rectangle(panel.X + 14, y + 8, panel.Width - 28, 40),
@@ -98,8 +104,11 @@ public sealed class ToolsPanel
 
         string brush = editing.HasHit ? "Brush on surface" : "Brush missed";
         Raylib.DrawText(brush, (int)panel.X + 14, (int)(y + 164), 16, UiWidgets.Muted);
-        if (Brush.IsInstant(editing.Tool))
+        if (editing.Tool == SculptTool.Hemisphere)
+            Raylib.DrawText("Click places   G explodes", (int)panel.X + 14, (int)(y + 184), 16, UiWidgets.Text);
+        else if (Brush.IsInstant(editing.Tool))
             Raylib.DrawText("Click adds   Shift carves", (int)panel.X + 14, (int)(y + 184), 16, UiWidgets.Text);
+        UiWidgets.Button(ExplodeRect(panel), "Explode  G", editing.Pending is not null, default, false);
     }
 
     static void PickTool(EditingFeature editing, SculptTool tool, float y, Vector2 mouse, bool pressed)
@@ -117,5 +126,11 @@ public sealed class ToolsPanel
     }
 
     static Rectangle ToggleRect() => new(Margin, Margin, 92, 28);
-    static Rectangle PanelRect() => new(Margin, Margin, Width, 500);
+    static Rectangle PanelRect() => new(Margin, Margin, Width, 620);
+
+    static Rectangle ExplodeRect(Rectangle panel)
+    {
+        float tools = panel.Y + 44 + 40 * 7;
+        return new Rectangle(panel.X + 14, tools + 208, panel.Width - 28, 34);
+    }
 }

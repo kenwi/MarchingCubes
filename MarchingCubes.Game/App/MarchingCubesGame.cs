@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using MarchingCubes.Features.Debris;
 using MarchingCubes.Features.Editing;
 using CameraFeature = MarchingCubes.Features.Camera.CameraFeature;
 using CameraMode = MarchingCubes.Features.Camera.CameraMode;
@@ -25,6 +26,7 @@ public sealed class MarchingCubesGame : GameBase
     readonly PhysicsFeature _physics = new();
     readonly CameraFeature _camera = new();
     readonly EditingFeature _editing = new();
+    readonly DebrisField _debris = new();
     readonly OctreeFeature _octree = new();
     readonly TerrainRenderer _renderer = new();
     readonly ToolsPanel _tools = new();
@@ -95,10 +97,21 @@ public sealed class MarchingCubesGame : GameBase
         Ray aim = AimRay(width, height, captured);
         SampleAabb? edited = _editing.Apply(_volume, aim, _camera.Mode, captured, overUi, deltaTime);
         if (edited is SampleAabb box)
+            MarkEdited(box);
+        if (_editing.ConsumeExplode() && _editing.Pending is HemisphereSite site)
         {
-            _octree.MarkEdited(box.X0, box.Y0, box.Z0, box.X1, box.Y1, box.Z1);
-            _physics.MarkEdited(box.X0, box.Y0, box.Z0, box.X1, box.Y1, box.Z1);
+            _editing.ClearPending();
+            if (_debris.Explode(_volume, site) is SampleAabb blast)
+            {
+                MarkEdited(blast);
+                _physics.Prepare(_camera.Position);
+                _physics.Prepare(site.Center);
+            }
         }
+
+        _debris.Tick(deltaTime, _physics);
+        _physics.Step(deltaTime);
+        _debris.Sync(_physics);
 
         _octree.Update(_camera.Position);
         if (_camera.OreOnly)
@@ -123,7 +136,12 @@ public sealed class MarchingCubesGame : GameBase
             _renderer.DrawOre(_ore, _ore.Meshes);
         else
             _renderer.Draw(_octree, _camera);
-        if (!_camera.OreOnly && _editing.HasHit)
+        if (_editing.Pending is HemisphereSite pending)
+            DrawHemisphereWire(pending.Center, pending.Axis, pending.Radius, new Color((byte)240, (byte)120, (byte)48, (byte)255));
+        if (!_camera.OreOnly && _editing.HasHit && _editing.Tool == SculptTool.Hemisphere)
+            DrawHemisphereWire(_editing.HitPoint, _editing.HitNormal, _editing.Radius, new Color((byte)255, (byte)210, (byte)90, (byte)255));
+        _debris.Draw(_renderer.UnlitMaterial);
+        if (!_camera.OreOnly && _editing.HasHit && _editing.Tool != SculptTool.Hemisphere)
         {
             bool carve = Raylib.IsKeyDown(KeyboardKey.LeftShift) || Raylib.IsKeyDown(KeyboardKey.RightShift);
             if (Brush.IsInstant(_editing.Tool))
@@ -156,9 +174,16 @@ public sealed class MarchingCubesGame : GameBase
 
     public override void Dispose()
     {
+        _debris.Dispose();
         _octree.Dispose();
         _physics.Dispose();
         _renderer.Dispose();
+    }
+
+    void MarkEdited(SampleAabb box)
+    {
+        _octree.MarkEdited(box.X0, box.Y0, box.Z0, box.X1, box.Y1, box.Z1);
+        _physics.MarkEdited(box.X0, box.Y0, box.Z0, box.X1, box.Y1, box.Z1);
     }
 
     Ray AimRay(int width, int height, bool captured)
@@ -196,6 +221,56 @@ public sealed class MarchingCubesGame : GameBase
         {
             Raylib.DrawSphereWires(center, radius, 16, 16, color);
             Raylib.DrawSphereWires(center, radius * (1f + Brush.SphereBlend), 12, 12, new Color(color.R, color.G, color.B, (byte)90));
+        }
+
+        Rlgl.EnableDepthTest();
+    }
+
+    static void DrawHemisphereWire(Vector3 center, Vector3 axis, float radius, Color color)
+    {
+        if (axis.LengthSquared() < 1e-8f)
+            axis = Vector3.UnitY;
+        else
+            axis = Vector3.Normalize(axis);
+
+        Vector3 helper = MathF.Abs(axis.Y) < 0.95f ? Vector3.UnitY : Vector3.UnitX;
+        Vector3 tangent = Vector3.Normalize(Vector3.Cross(axis, helper));
+        Vector3 bitangent = Vector3.Cross(axis, tangent);
+        const int slices = 12;
+        const int stacks = 6;
+
+        Vector3 Point(float polar, float azimuth)
+        {
+            float sp = MathF.Sin(polar);
+            float cp = MathF.Cos(polar);
+            Vector3 dir = axis * cp + (tangent * MathF.Cos(azimuth) + bitangent * MathF.Sin(azimuth)) * sp;
+            return center + dir * radius;
+        }
+
+        Rlgl.DisableDepthTest();
+        for (int slice = 0; slice < slices; slice++)
+        {
+            float azimuth = slice * MathF.Tau / slices;
+            Vector3 previous = Point(MathF.PI * 0.5f, azimuth);
+            for (int stack = 1; stack <= stacks; stack++)
+            {
+                float polar = MathF.PI * 0.5f + MathF.PI * 0.5f * stack / stacks;
+                Vector3 next = Point(polar, azimuth);
+                Raylib.DrawLine3D(previous, next, color);
+                previous = next;
+            }
+        }
+
+        for (int stack = 0; stack <= stacks; stack++)
+        {
+            float polar = MathF.PI * 0.5f + MathF.PI * 0.5f * stack / stacks;
+            Vector3 previous = Point(polar, 0f);
+            for (int slice = 1; slice <= slices; slice++)
+            {
+                Vector3 next = Point(polar, slice * MathF.Tau / slices);
+                Raylib.DrawLine3D(previous, next, color);
+                previous = next;
+            }
         }
 
         Rlgl.EnableDepthTest();

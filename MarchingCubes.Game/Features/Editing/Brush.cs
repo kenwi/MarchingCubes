@@ -73,6 +73,44 @@ public static class Brush
         return new SampleAabb(x0, y0, z0, x1, y1, z1);
     }
 
+    public static SampleAabb CarveHemisphere(DensityVolume volume, HemisphereSite site)
+    {
+        Vector3 center = site.Center;
+        Vector3 axis = site.Axis;
+        axis = axis.LengthSquared() < 1e-8f ? Vector3.UnitY : Vector3.Normalize(axis);
+        float radius = MathF.Max(site.Radius, 0f);
+        float blend = radius * SphereBlend;
+        float reach = radius + blend;
+        int x0 = Math.Clamp((int)MathF.Floor(center.X - reach), 0, DensityVolume.Extent);
+        int y0 = Math.Clamp((int)MathF.Floor(center.Y - reach), 0, DensityVolume.Extent);
+        int z0 = Math.Clamp((int)MathF.Floor(center.Z - reach), 0, DensityVolume.Extent);
+        int x1 = Math.Clamp((int)MathF.Ceiling(center.X + reach), 0, DensityVolume.Extent);
+        int y1 = Math.Clamp((int)MathF.Ceiling(center.Y + reach), 0, DensityVolume.Extent);
+        int z1 = Math.Clamp((int)MathF.Ceiling(center.Z + reach), 0, DensityVolume.Extent);
+
+        for (int z = z0; z <= z1; z++)
+        {
+            for (int y = y0; y <= y1; y++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    var point = new Vector3(x, y, z);
+                    float sphere = radius - Vector3.Distance(point, center);
+                    float half = -Vector3.Dot(point - center, axis);
+                    float shape = SmoothMin(sphere, half, blend);
+                    if (shape < -blend)
+                        continue;
+
+                    float current = volume.Get(x, y, z) / DensityVolume.DensityPerVoxel;
+                    float next = SmoothMin(current, -shape, blend);
+                    volume.Set(x, y, z, Math.Clamp(next, -Band, Band) * DensityVolume.DensityPerVoxel);
+                }
+            }
+        }
+
+        return new SampleAabb(x0, y0, z0, x1, y1, z1);
+    }
+
     static float BoxSigned(Vector3 point, Vector3 center, float half)
     {
         Vector3 q = Vector3.Abs(point - center) - new Vector3(half);

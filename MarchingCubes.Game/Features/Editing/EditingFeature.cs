@@ -16,6 +16,8 @@ public sealed class EditingFeature
     public bool HasHit { get; private set; }
     public Vector3 HitPoint { get; private set; }
     public Vector3 HitNormal { get; private set; } = Vector3.UnitY;
+    public HemisphereSite? Pending { get; private set; }
+    bool _explodeRequested;
 
     public void HandleKeys()
     {
@@ -25,6 +27,8 @@ public sealed class EditingFeature
         if (Raylib.IsKeyPressed(KeyboardKey.Four)) Tool = SculptTool.Flatten;
         if (Raylib.IsKeyPressed(KeyboardKey.Five)) Tool = SculptTool.Sphere;
         if (Raylib.IsKeyPressed(KeyboardKey.Six)) Tool = SculptTool.Box;
+        if (Raylib.IsKeyPressed(KeyboardKey.Seven)) Tool = SculptTool.Hemisphere;
+        if (Raylib.IsKeyPressed(KeyboardKey.G)) RequestExplode();
 
         if (Raylib.IsKeyPressed(KeyboardKey.LeftBracket))
             Radius = Math.Clamp(Radius - 0.5f, 0.5f, 16f);
@@ -69,6 +73,18 @@ public sealed class EditingFeature
         if (!_stroke || !HasHit)
             return null;
 
+        if (Tool == SculptTool.Hemisphere)
+        {
+            if (pressed)
+            {
+                Vector3 axis = HitNormal;
+                axis = axis.LengthSquared() < 1e-8f ? Vector3.UnitY : Vector3.Normalize(axis);
+                Pending = new HemisphereSite(HitPoint, axis, Radius);
+            }
+
+            return null;
+        }
+
         if (Brush.IsInstant(Tool))
         {
             if (!pressed)
@@ -79,4 +95,15 @@ public sealed class EditingFeature
 
         return Brush.Apply(volume, Tool, HitPoint, Radius, Strength, Falloff, deltaTime, HitPoint, HitNormal);
     }
+
+    public void RequestExplode() => _explodeRequested = true;
+
+    public bool ConsumeExplode()
+    {
+        bool requested = _explodeRequested;
+        _explodeRequested = false;
+        return requested;
+    }
+
+    public void ClearPending() => Pending = null;
 }

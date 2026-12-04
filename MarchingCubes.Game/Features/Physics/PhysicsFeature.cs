@@ -27,6 +27,8 @@ public sealed class PhysicsFeature : IDisposable
     readonly Dictionary<ChunkKey, CollisionChunk> _chunks = new();
     readonly HashSet<ChunkKey> _dirty = new();
     readonly List<ChunkKey> _scratch = new();
+    readonly List<Box3DBody> _debris = new();
+    readonly List<Vector3> _hullPoints = new();
 
     Box3DWorld? _world;
     B3QueryFilter _filter;
@@ -44,6 +46,7 @@ public sealed class PhysicsFeature : IDisposable
         try
         {
             _world = new Box3DWorld(new B3Vec3(0f, -9.8f, 0f));
+            _world.EnableSleeping(true);
             _filter = Box3DWorld.DefaultQueryFilter();
             _capsule = MakeCapsule(BodyHeight, BodyRadius);
             if (!_world.IsValid)
@@ -217,14 +220,125 @@ public sealed class PhysicsFeature : IDisposable
         return true;
     }
 
+    public void Step(float dt)
+    {
+        if (_world is null)
+            return;
+
+        float step = Math.Clamp(dt, 0f, 0.05f);
+        if (step > 0f)
+            _world.Step(step, 4);
+    }
+
+    public bool TryAddDebris(MeshData mesh, Vector3 position, Vector3 linearVelocity, Vector3 angularVelocity, out int id)
+    {
+        id = -1;
+        if (_world is null || !CollectHull(mesh))
+            return false;
+
+        Vector3 spawn = position;
+        float speedSq = linearVelocity.LengthSquared();
+        if (speedSq > 1e-4f)
+            spawn += linearVelocity / MathF.Sqrt(speedSq) * 0.2f;
+
+        var def = B3Api.b3DefaultBodyDef();
+        def.Type = B3BodyType.Dynamic;
+        def.Position = new B3Pos(spawn.X, spawn.Y, spawn.Z);
+        def.Rotation = B3Quat.Identity;
+        def.LinearVelocity = new B3Vec3(linearVelocity.X, linearVelocity.Y, linearVelocity.Z);
+        def.AngularVelocity = new B3Vec3(angularVelocity.X, angularVelocity.Y, angularVelocity.Z);
+        def.EnableSleep = 1;
+        def.IsAwake = 1;
+        def.IsEnabled = 1;
+        Box3DBody body = _world.CreateBody(in def);
+        if (!body.IsValid)
+            return false;
+
+        var shape = B3Api.b3DefaultShapeDef();
+        shape.Density = 1.5f;
+        shape.UpdateBodyMass = 1;
+        shape.BaseMaterial.Friction = 0.8f;
+        shape.BaseMaterial.Restitution = 0.05f;
+        var points = new B3Vec3[_hullPoints.Count];
+        for (int i = 0; i < points.Length; i++)
+        {
+            Vector3 point = _hullPoints[i];
+            points[i] = new B3Vec3(point.X, point.Y, point.Z);
+        }
+
+        if (!body.AddHull(points, in shape).IsValid)
+        {
+            body.Destroy();
+            return false;
+        }
+
+        id = _debris.Count;
+        _debris.Add(body);
+        return true;
+    }
+
+    public bool TryGetDebrisPose(int id, out Vector3 position, out Quaternion rotation)
+    {
+        position = default;
+        rotation = Quaternion.Identity;
+        if ((uint)id >= (uint)_debris.Count || !_debris[id].IsValid)
+            return false;
+
+        B3Pos p = _debris[id].Position;
+        B3Quat q = _debris[id].Rotation;
+        position = new Vector3((float)p.X, (float)p.Y, (float)p.Z);
+        rotation = new Quaternion(q.V.X, q.V.Y, q.V.Z, q.S);
+        return true;
+    }
+
+    public bool IsDebrisAwake(int id)
+    {
+        if ((uint)id >= (uint)_debris.Count || !_debris[id].IsValid)
+            return false;
+        return _debris[id].IsAwake;
+    }
+
     public void Dispose()
     {
+        foreach (Box3DBody body in _debris)
+        {
+            if (body.IsValid)
+                body.Destroy();
+        }
+
+        _debris.Clear();
         foreach (CollisionChunk chunk in _chunks.Values)
             chunk.Destroy();
         _chunks.Clear();
         _dirty.Clear();
         _world?.Dispose();
         _world = null;
+    }
+
+    bool CollectHull(MeshData mesh)
+    {
+        _hullPoints.Clear();
+        int count = Math.Min(mesh.VertexCount, 255);
+        for (int i = 0; i < count; i++)
+        {
+            int p = i * 3;
+            var point = new Vector3(mesh.Positions[p], mesh.Positions[p + 1], mesh.Positions[p + 2]);
+            bool seen = false;
+            for (int j = 0; j < _hullPoints.Count; j++)
+            {
+                if (Vector3.DistanceSquared(_hullPoints[j], point) > 1e-4f)
+                    continue;
+                seen = true;
+                break;
+            }
+
+            if (!seen)
+                _hullPoints.Add(point);
+            if (_hullPoints.Count == 64)
+                break;
+        }
+
+        return _hullPoints.Count >= 4;
     }
 
     void Build(ChunkKey key)

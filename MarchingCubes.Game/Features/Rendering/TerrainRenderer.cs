@@ -235,6 +235,8 @@ public sealed class TerrainRenderer : IDisposable
         Rlgl.EnableDepthMask();
     }
 
+    public Material UnlitMaterial => _colorMaterial;
+
     public void DrawOre(object source, IReadOnlyList<MeshData> meshes)
     {
         if (!_ready)
