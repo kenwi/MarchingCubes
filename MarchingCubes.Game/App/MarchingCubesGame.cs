@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using MarchingCubes.Features.Debris;
 using MarchingCubes.Features.Editing;
+using MarchingCubes.Features.Map;
 using CameraFeature = MarchingCubes.Features.Camera.CameraFeature;
 using CameraMode = MarchingCubes.Features.Camera.CameraMode;
 using MarchingCubes.Features.Octree;
@@ -85,6 +86,10 @@ public sealed class MarchingCubesGame : GameBase
         {
             _tools.Update(_editing, mouse, pressed, down);
             _settings.Update(width, height, _camera, _octree, _volume, _renderer.Sun, mouse, pressed, down);
+            if (_settings.ConsumeSave())
+                SaveMap();
+            if (_settings.ConsumeLoad())
+                LoadMap();
         }
 
         bool overUi = _panels && (_tools.CapturesPointer || _settings.CapturesPointer);
@@ -180,6 +185,49 @@ public sealed class MarchingCubesGame : GameBase
         _octree.Dispose();
         _physics.Dispose();
         _renderer.Dispose();
+    }
+
+    void SaveMap()
+    {
+        try
+        {
+            MapFile.Save(_volume);
+            _settings.Notice = "Saved";
+            Context.Log.Info($"Saved map {MapFile.DefaultPath}");
+        }
+        catch (Exception ex)
+        {
+            _settings.Notice = "Save failed";
+            Context.Log.Info($"Map save failed: {ex.Message}");
+        }
+    }
+
+    void LoadMap()
+    {
+        try
+        {
+            if (!MapFile.TryLoad(_volume))
+            {
+                _settings.Notice = "No map";
+                return;
+            }
+
+            _editing.TakePlanted();
+            _debris.Clear();
+            _physics.ClearDebris();
+            _ore.Invalidate();
+            _oreSurface.Reset();
+            _octree.Reload(_camera.Position);
+            _physics.MarkEdited(0, 0, 0, DensityVolume.Extent, DensityVolume.Extent, DensityVolume.Extent);
+            _physics.Prepare(_camera.Position);
+            _settings.Notice = "Loaded";
+            Context.Log.Info($"Loaded map {MapFile.DefaultPath}");
+        }
+        catch (Exception ex)
+        {
+            _settings.Notice = "Load failed";
+            Context.Log.Info($"Map load failed: {ex.Message}");
+        }
     }
 
     void MarkEdited(SampleAabb box)

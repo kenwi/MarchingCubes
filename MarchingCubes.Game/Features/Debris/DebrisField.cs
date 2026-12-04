@@ -256,12 +256,14 @@ public sealed class DebrisField : IDisposable
             chunk.Draw(material);
     }
 
-    public void Dispose()
+    public void Clear()
     {
         foreach (DebrisChunk chunk in _chunks)
             chunk.Release();
         _chunks.Clear();
     }
+
+    public void Dispose() => Clear();
 
     static List<Vector3>[] Partition(DensityVolume volume, List<HemisphereSite> domes)
     {

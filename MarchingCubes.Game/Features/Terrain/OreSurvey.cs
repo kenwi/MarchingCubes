@@ -30,6 +30,8 @@ public sealed class OreSurvey
             Build(volume);
     }
 
+    public void Invalidate() => IsBuilt = false;
+
     public void Build(DensityVolume volume)
     {
         _meshes.Clear();

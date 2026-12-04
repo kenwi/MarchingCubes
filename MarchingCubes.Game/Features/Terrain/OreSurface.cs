@@ -33,6 +33,17 @@ public sealed class OreSurface
     public int ChunksDone => _cursor;
     public IReadOnlyList<MeshData> Meshes => _meshes;
 
+    public void Reset()
+    {
+        _meshes.Clear();
+        _positions.Clear();
+        _normals.Clear();
+        _colors.Clear();
+        _indices.Clear();
+        _cursor = 0;
+        IsComplete = false;
+    }
+
     public void Step(DensityVolume volume, int chunks)
     {
         if (IsComplete)

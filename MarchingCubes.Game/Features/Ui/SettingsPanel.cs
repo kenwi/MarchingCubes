@@ -15,9 +15,26 @@ public sealed class SettingsPanel
     const int Margin = 12;
 
     int _slider;
+    bool _saveRequested;
+    bool _loadRequested;
 
     public bool Collapsed { get; private set; }
     public bool CapturesPointer { get; private set; }
+    public string Notice { get; set; } = "";
+
+    public bool ConsumeSave()
+    {
+        bool requested = _saveRequested;
+        _saveRequested = false;
+        return requested;
+    }
+
+    public bool ConsumeLoad()
+    {
+        bool requested = _loadRequested;
+        _loadRequested = false;
+        return requested;
+    }
 
     public void Update(
         int screenWidth,
@@ -104,6 +121,12 @@ public sealed class SettingsPanel
         parms = PickView(parms, MeshDebugView.Wireframe, new Rectangle(x + buttonWidth + 4, y, buttonWidth, 32), mouse, pressed);
         parms = PickView(parms, MeshDebugView.Overlay, new Rectangle(x + (buttonWidth + 4) * 2, y, buttonWidth, 32), mouse, pressed);
 
+        MapButtons(panel, out Rectangle save, out Rectangle load);
+        if (pressed && UiWidgets.Contains(save, mouse))
+            _saveRequested = true;
+        if (pressed && UiWidgets.Contains(load, mouse))
+            _loadRequested = true;
+
         octree.Params = parms.Clamp();
         CapturesPointer = UiWidgets.Contains(panel, mouse) || _slider != 0;
     }
@@ -165,6 +188,12 @@ public sealed class SettingsPanel
         y += 46;
         string stats = $"Leaves {octree.ActiveLeaves}   Tris {octree.TriangleCount}   Queue {octree.QueuedRemesh}";
         Raylib.DrawText(stats, (int)x, (int)y, 16, UiWidgets.Text);
+
+        MapButtons(panel, out Rectangle save, out Rectangle load);
+        if (Notice.Length > 0)
+            Raylib.DrawText(Notice, (int)x, (int)(save.Y - 22), 16, UiWidgets.Muted);
+        UiWidgets.Button(save, "Save", false, default, false);
+        UiWidgets.Button(load, "Load", false, default, false);
     }
 
     float ReadSlider(Rectangle rect, float value, float min, float max, int id, Vector2 mouse, bool down) =>
@@ -178,6 +207,15 @@ public sealed class SettingsPanel
         if (pressed && UiWidgets.Contains(rect, mouse))
             return parms with { DebugView = view };
         return parms;
+    }
+
+    static void MapButtons(Rectangle panel, out Rectangle save, out Rectangle load)
+    {
+        float x = panel.X + 14;
+        float y = panel.Y + panel.Height - 46;
+        float width = (panel.Width - 36) * 0.5f;
+        save = new Rectangle(x, y, width, 32);
+        load = new Rectangle(x + width + 8, y, width, 32);
     }
 
     static Rectangle ToggleRect(int screenWidth) => new(screenWidth - Margin - 108, Margin, 108, 28);
