@@ -18,6 +18,7 @@ public sealed class PhysicsFeature : IDisposable
     public const float WalkableNormalMinY = 0.5f;
     public const float StepHeight = 0.55f;
     const float MaxResolveUp = 0.12f;
+    const float GroundSnap = 0.45f;
     const float StepProbeSkin = 0.08f;
     const int Chunk = MarchingCubesMesher.Cells;
     const float HorizontalReach = 24f;
@@ -223,11 +224,14 @@ public sealed class PhysicsFeature : IDisposable
                 grounded = true;
         }
 
+        // Keep the feet stuck to walkable ground after horizontal moves (downhill
+        // especially). Marking grounded without snapping left a visible float gap.
         if (!grounded && vy <= 0.05f)
         {
-            float probe = _world.CastMover(origin, in capsule, new B3Vec3(0f, -0.2f, 0f), _filter);
+            float probe = _world.CastMover(origin, in capsule, new B3Vec3(0f, -GroundSnap, 0f), _filter);
             if (probe < 1f)
             {
+                origin = new B3Pos(origin.X, origin.Y - GroundSnap * probe, origin.Z);
                 grounded = true;
                 if (vy < 0f)
                     vy = 0f;
@@ -431,15 +435,18 @@ public sealed class PhysicsFeature : IDisposable
         {
             B3Plane plane = contacts[i].Plane;
             B3Vec3 normal = plane.Normal;
-            B3Vec3 point = contacts[i].Point;
             if (normal.Y >= WalkableNormalMinY)
             {
                 // Support the body from below. Keeping the real slope here turns
                 // each depenetration into a downhill shove, so standing still slides.
+                // CollideMover planes are relative to the feet origin: Offset is the
+                // separation along the contact normal. Redirect the push straight up
+                // but keep that separation - using the contact point as Offset invents
+                // fake penetration and micro-jumps on slopes.
                 plane = new B3Plane
                 {
                     Normal = new B3Vec3(0f, 1f, 0f),
-                    Offset = point.Y,
+                    Offset = plane.Offset,
                 };
             }
             else if (flattenSteep && normal.Y > -WalkableNormalMinY)
@@ -452,7 +459,7 @@ public sealed class PhysicsFeature : IDisposable
                 plane = new B3Plane
                 {
                     Normal = flat,
-                    Offset = flat.X * point.X + flat.Y * point.Y + flat.Z * point.Z,
+                    Offset = plane.Offset,
                 };
             }
 

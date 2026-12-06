@@ -12,11 +12,20 @@ public sealed class CameraFeature
     const float BodyRadius = 0.32f;
     const float PitchLimit = 1.45f;
     const float LookSensitivity = 0.0032f;
+    const float WalkSpeed = 6.5f;
+    const float SprintSpeed = 14f;
+    const float GroundAccel = 42f;
+    const float GroundDecel = 54f;
+    const float AirAccel = 18f;
+    const float AirDecel = 8f;
+    const float JumpSpeed = 8.2f;
+    const float Gravity = 28f;
 
     readonly SixDofCamera _fly = new();
     Vector3 _body = new(48f, 160f, 64f);
     float _yaw = 0.6f;
     float _pitch = -0.35f;
+    Vector3 _horizontalVelocity;
     float _verticalVelocity;
     bool _grounded;
 
@@ -87,7 +96,7 @@ public sealed class CameraFeature
         _body = eye;
         _yaw = MathF.Atan2(target.Z - eye.Z, target.X - eye.X);
         _pitch = -0.35f;
-        _verticalVelocity = 0f;
+        ResetMotion();
     }
 
     public void SetMode(CameraMode mode, DensityVolume volume)
@@ -102,12 +111,14 @@ public sealed class CameraFeature
             _yaw = MathF.Atan2(forward.Z, forward.X);
             _pitch = Math.Clamp(MathF.Asin(Math.Clamp(forward.Y, -1f, 1f)), -PitchLimit, PitchLimit);
             Mode = mode;
+            ResetMotion();
             DropToSurface(volume);
             return;
         }
 
         _fly.SetPose(CameraPose.FromLookAt(_body, _body + Forward, Vector3.UnitY, 68f));
         Mode = mode;
+        ResetMotion();
     }
 
     public void ToggleMode(DensityVolume volume) =>
@@ -173,70 +184,49 @@ public sealed class CameraFeature
 
     void WalkPhysics(float dt, PhysicsFeature physics)
     {
-        Vector3 forward = Forward;
-        var flat = new Vector3(forward.X, 0f, forward.Z);
-        if (flat.LengthSquared() < 1e-6f)
-            flat = new Vector3(MathF.Cos(_yaw), 0f, MathF.Sin(_yaw));
-        flat = Vector3.Normalize(flat);
-        Vector3 right = Vector3.Normalize(Vector3.Cross(flat, Vector3.UnitY));
+        Vector3 wish = ReadWishDirection();
+        float speed = Raylib.IsKeyDown(KeyboardKey.LeftShift) ? SprintSpeed : WalkSpeed;
+        IntegrateHorizontal(wish, speed, dt);
 
-        Vector3 wish = Vector3.Zero;
-        if (Raylib.IsKeyDown(KeyboardKey.W)) wish += flat;
-        if (Raylib.IsKeyDown(KeyboardKey.S)) wish -= flat;
-        if (Raylib.IsKeyDown(KeyboardKey.D)) wish += right;
-        if (Raylib.IsKeyDown(KeyboardKey.A)) wish -= right;
-        if (wish.LengthSquared() > 1f)
-            wish = Vector3.Normalize(wish);
-
-        float speed = Raylib.IsKeyDown(KeyboardKey.LeftShift) ? 14f : 6.5f;
-        var velocity = new Vector3(wish.X * speed, _verticalVelocity, wish.Z * speed);
         if (_grounded && Raylib.IsKeyPressed(KeyboardKey.Space))
         {
-            velocity.Y = 8.2f;
+            _verticalVelocity = JumpSpeed;
             _grounded = false;
         }
 
-        velocity.Y -= 28f * dt;
+        _verticalVelocity -= Gravity * dt;
+        var velocity = new Vector3(_horizontalVelocity.X, _verticalVelocity, _horizontalVelocity.Z);
         Vector3 feet = _body - new Vector3(0f, EyeHeight, 0f);
         if (!physics.TryMove(feet, velocity, dt, out Vector3 moved, out Vector3 solved, out bool grounded))
             return;
 
         _body = moved + new Vector3(0f, EyeHeight, 0f);
-        _verticalVelocity = solved.Y;
+        _horizontalVelocity = new Vector3(solved.X, 0f, solved.Z);
+        _verticalVelocity = grounded && solved.Y < 0f ? 0f : solved.Y;
         _grounded = grounded;
     }
 
     void Walk(float dt, DensityVolume volume)
     {
-        Vector3 forward = Forward;
-        var flat = new Vector3(forward.X, 0f, forward.Z);
-        if (flat.LengthSquared() < 1e-6f)
-            flat = new Vector3(MathF.Cos(_yaw), 0f, MathF.Sin(_yaw));
-        flat = Vector3.Normalize(flat);
-        Vector3 right = Vector3.Normalize(Vector3.Cross(flat, Vector3.UnitY));
+        Vector3 wish = ReadWishDirection();
+        float speed = Raylib.IsKeyDown(KeyboardKey.LeftShift) ? SprintSpeed : WalkSpeed;
+        IntegrateHorizontal(wish, speed, dt);
 
-        Vector3 wish = Vector3.Zero;
-        if (Raylib.IsKeyDown(KeyboardKey.W)) wish += flat;
-        if (Raylib.IsKeyDown(KeyboardKey.S)) wish -= flat;
-        if (Raylib.IsKeyDown(KeyboardKey.D)) wish += right;
-        if (Raylib.IsKeyDown(KeyboardKey.A)) wish -= right;
-
-        float speed = Raylib.IsKeyDown(KeyboardKey.LeftShift) ? 14f : 6.5f;
         Vector3 eye = _body;
-        if (wish.LengthSquared() > 1e-6f)
+        Vector3 step = _horizontalVelocity * dt;
+        if (step.LengthSquared() > 1e-10f)
         {
-            wish = Vector3.Normalize(wish) * speed * dt;
-            TryStep(volume, ref eye, wish.X, 0f);
-            TryStep(volume, ref eye, 0f, wish.Z);
+            TryStep(volume, ref eye, step.X, 0f);
+            TryStep(volume, ref eye, 0f, step.Z);
         }
 
         if (_grounded && Raylib.IsKeyPressed(KeyboardKey.Space))
         {
-            _verticalVelocity = 8.2f;
+            _verticalVelocity = JumpSpeed;
             _grounded = false;
         }
 
-        _verticalVelocity -= 28f * dt;
+        _verticalVelocity -= Gravity * dt;
         float dy = _verticalVelocity * dt;
         var dropped = new Vector3(eye.X, eye.Y + dy, eye.Z);
         if (!Overlaps(volume, dropped))
@@ -273,6 +263,43 @@ public sealed class CameraFeature
         _body = eye;
     }
 
+    Vector3 ReadWishDirection()
+    {
+        Vector3 forward = Forward;
+        var flat = new Vector3(forward.X, 0f, forward.Z);
+        if (flat.LengthSquared() < 1e-6f)
+            flat = new Vector3(MathF.Cos(_yaw), 0f, MathF.Sin(_yaw));
+        flat = Vector3.Normalize(flat);
+        Vector3 right = Vector3.Normalize(Vector3.Cross(flat, Vector3.UnitY));
+
+        Vector3 wish = Vector3.Zero;
+        if (Raylib.IsKeyDown(KeyboardKey.W)) wish += flat;
+        if (Raylib.IsKeyDown(KeyboardKey.S)) wish -= flat;
+        if (Raylib.IsKeyDown(KeyboardKey.D)) wish += right;
+        if (Raylib.IsKeyDown(KeyboardKey.A)) wish -= right;
+        if (wish.LengthSquared() > 1f)
+            wish = Vector3.Normalize(wish);
+        return wish;
+    }
+
+    void IntegrateHorizontal(Vector3 wish, float speed, float dt)
+    {
+        Vector3 target = wish.LengthSquared() > 0f ? wish * speed : Vector3.Zero;
+        float rate = wish.LengthSquared() > 0f
+            ? (_grounded ? GroundAccel : AirAccel)
+            : (_grounded ? GroundDecel : AirDecel);
+        _horizontalVelocity = MoveTowards(_horizontalVelocity, target, rate * dt);
+        if (_horizontalVelocity.LengthSquared() < 1e-6f)
+            _horizontalVelocity = Vector3.Zero;
+    }
+
+    void ResetMotion()
+    {
+        _horizontalVelocity = Vector3.Zero;
+        _verticalVelocity = 0f;
+        _grounded = false;
+    }
+
     void DropToSurface(DensityVolume volume)
     {
         int x = Math.Clamp((int)MathF.Floor(_body.X), 0, DensityVolume.Extent);
@@ -291,8 +318,18 @@ public sealed class CameraFeature
         }
 
         _body = new Vector3(x + 0.5f, eye, z + 0.5f);
+        _horizontalVelocity = Vector3.Zero;
         _verticalVelocity = 0f;
         _grounded = true;
+    }
+
+    static Vector3 MoveTowards(Vector3 current, Vector3 target, float maxDelta)
+    {
+        Vector3 delta = target - current;
+        float distance = delta.Length();
+        if (distance <= maxDelta || distance < 1e-8f)
+            return target;
+        return current + delta * (maxDelta / distance);
     }
 
     static void TryStep(DensityVolume volume, ref Vector3 eye, float dx, float dz)
