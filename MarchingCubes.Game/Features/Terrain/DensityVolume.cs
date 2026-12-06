@@ -9,7 +9,7 @@ namespace MarchingCubes.Features.Terrain;
 /// </summary>
 public sealed class DensityVolume
 {
-    public const int Extent = 512;
+    public const int Extent = 256;
     public const int Resolution = Extent + 1;
     public const int Chunk = 16;
 
