@@ -25,6 +25,24 @@ public class LandscapeTests
     }
 
     [Fact]
+    public void FarFaceEditDoesNotThrow()
+    {
+        var volume = new DensityVolume();
+        volume.SeedTerrain();
+        int edge = DensityVolume.Extent;
+
+        volume.Set(10, 100, edge, -4f);
+        volume.Set(edge, 100, 10, -4f);
+        volume.Set(10, edge, 10, -4f);
+        volume.Set(edge, edge, edge, -4f);
+
+        Assert.Equal(-4f, volume.Get(10, 100, edge));
+        Assert.Equal(-4f, volume.Get(edge, 100, 10));
+        Assert.Equal(-4f, volume.Get(10, edge, 10));
+        Assert.Equal(-4f, volume.Get(edge, edge, edge));
+    }
+
+    [Fact]
     public void HillsContainASurface()
     {
         var volume = new DensityVolume();

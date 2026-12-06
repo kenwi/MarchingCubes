@@ -179,48 +179,64 @@ public sealed class OctreeFeature : IDisposable
             _residency.Forget(key);
             _queued.Remove(key);
         }
+
+        if (_drop.Count > 0)
+            RetainQueued();
+    }
+
+    void RetainQueued()
+    {
+        int count = _queue.Count;
+        for (int i = 0; i < count; i++)
+        {
+            NodeKey key = _queue.Dequeue();
+            if (_queued.Contains(key))
+                _queue.Enqueue(key);
+        }
     }
 
     bool RemeshOne()
     {
-        if (_volume is null || _queue.Count == 0)
-            return false;
-
-        NodeKey key = _queue.Dequeue();
-        _queued.Remove(key);
-        _residency.Consume(key);
-
-        OctreeLeaf? leaf = null;
-        byte skirt = Params.SkirtQuantized;
-        for (int i = 0; i < _leaves.Count; i++)
+        while (_volume is not null && _queue.Count > 0)
         {
-            if (_leaves[i].Key(skirt).Equals(key))
+            NodeKey key = _queue.Dequeue();
+            _queued.Remove(key);
+            _residency.Consume(key);
+
+            OctreeLeaf? leaf = null;
+            byte skirt = Params.SkirtQuantized;
+            for (int i = 0; i < _leaves.Count; i++)
             {
-                leaf = _leaves[i];
-                break;
+                if (_leaves[i].Key(skirt).Equals(key))
+                {
+                    leaf = _leaves[i];
+                    break;
+                }
             }
-        }
 
-        if (leaf is null)
+            if (leaf is null)
+                continue;
+
+            MeshData data = _mesher.Polygonize(
+                _volume,
+                leaf.Value.X,
+                leaf.Value.Y,
+                leaf.Value.Z,
+                leaf.Value.Stride,
+                Params.SkirtDepth,
+                leaf.Value.Skirts);
+
+            if (!_meshes.TryGetValue(key, out GpuMesh? mesh))
+            {
+                mesh = new GpuMesh();
+                _meshes.Add(key, mesh);
+            }
+
+            mesh.Upload(data);
             return true;
-
-        MeshData data = _mesher.Polygonize(
-            _volume,
-            leaf.Value.X,
-            leaf.Value.Y,
-            leaf.Value.Z,
-            leaf.Value.Stride,
-            Params.SkirtDepth,
-            leaf.Value.Skirts);
-
-        if (!_meshes.TryGetValue(key, out GpuMesh? mesh))
-        {
-            mesh = new GpuMesh();
-            _meshes.Add(key, mesh);
         }
 
-        mesh.Upload(data);
-        return true;
+        return false;
     }
 
     void Enqueue(NodeKey key)

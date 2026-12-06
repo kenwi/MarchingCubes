@@ -332,6 +332,8 @@ public sealed class DensityVolume
     float HillHeight(int x, int z)
     {
         EnsureHillHeights();
+        x = Math.Clamp(x, 0, Extent);
+        z = Math.Clamp(z, 0, Extent);
         return _hills![x + Resolution * z];
     }
 
