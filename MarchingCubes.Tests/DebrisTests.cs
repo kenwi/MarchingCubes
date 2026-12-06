@@ -159,7 +159,7 @@ public class DebrisTests
         int spawned = field.Chunks.Count;
         Assert.True(spawned > 0);
 
-        field.Tick(1f / 60f, physics);
+        field.Tick(1f / 60f, physics, volume);
         const float step = 1f / 60f;
         for (int i = 0; i < 240; i++)
         {
@@ -172,6 +172,37 @@ public class DebrisTests
         foreach (DebrisChunk chunk in field.Chunks)
         {
             Assert.InRange(chunk.Position.Y, 10f, 32f);
+            if (!chunk.IsSimulating)
+                asleep++;
+        }
+
+        Assert.True(asleep > 0);
+    }
+
+    [Fact]
+    public void SoftDebrisComesToRestWithoutBox3D()
+    {
+        var volume = new DensityVolume();
+        volume.FillPlane(20f);
+        var site = new HemisphereSite(new Vector3(30f, 20f, 30f), Vector3.UnitY, 6f);
+        using var physics = new PhysicsFeature();
+        physics.Load(browser: true, volume);
+        Assert.False(physics.IsActive);
+
+        using var field = new DebrisField();
+        Assert.NotNull(field.Explode(volume, site, 24));
+        int spawned = field.Chunks.Count;
+        Assert.True(spawned > 0);
+
+        const float step = 1f / 60f;
+        for (int i = 0; i < 300; i++)
+            field.Tick(step, physics, volume);
+
+        Assert.Equal(spawned, field.Chunks.Count);
+        int asleep = 0;
+        foreach (DebrisChunk chunk in field.Chunks)
+        {
+            Assert.InRange(chunk.Position.Y, 10f, 40f);
             if (!chunk.IsSimulating)
                 asleep++;
         }
