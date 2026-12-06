@@ -8,6 +8,7 @@ namespace MarchingCubes.Features.Editing;
 public sealed class EditingFeature
 {
     public SculptTool Tool { get; set; } = SculptTool.Add;
+    public SurfaceMaterial PaintMaterial { get; set; } = SurfaceMaterial.Grass;
     public float Radius { get; set; } = 4f;
     public float Strength { get; set; } = 0.55f;
     public float Falloff { get; set; } = 1f;
@@ -35,7 +36,10 @@ public sealed class EditingFeature
         if (Raylib.IsKeyPressed(KeyboardKey.Five)) Tool = SculptTool.Sphere;
         if (Raylib.IsKeyPressed(KeyboardKey.Six)) Tool = SculptTool.Box;
         if (Raylib.IsKeyPressed(KeyboardKey.Seven)) Tool = SculptTool.Hemisphere;
+        if (Raylib.IsKeyPressed(KeyboardKey.Eight)) Tool = SculptTool.Paint;
         if (Raylib.IsKeyPressed(KeyboardKey.G)) RequestExplode();
+        if (Tool == SculptTool.Paint && Raylib.IsKeyPressed(KeyboardKey.T))
+            CyclePaintMaterial();
 
         if (Raylib.IsKeyPressed(KeyboardKey.LeftBracket))
             Radius = Math.Clamp(Radius - 0.5f, 0.5f, 16f);
@@ -62,6 +66,7 @@ public sealed class EditingFeature
 
     public SampleAabb? Apply(
         DensityVolume volume,
+        MaterialField materials,
         Ray ray,
         CameraMode mode,
         bool pointerCaptured,
@@ -107,6 +112,14 @@ public sealed class EditingFeature
 
         if (!HasHit)
             return null;
+
+        if (Brush.IsPaint(Tool))
+        {
+            SurfaceMaterial paint = PaintMaterial == SurfaceMaterial.None
+                ? SurfaceMaterial.Grass
+                : PaintMaterial;
+            return Brush.Paint(materials, paint, HitPoint, Radius, Falloff);
+        }
 
         if (Brush.IsInstant(Tool))
         {
@@ -184,5 +197,15 @@ public sealed class EditingFeature
         var copy = _planted.ToArray();
         _planted.Clear();
         return copy;
+    }
+
+    public void CyclePaintMaterial()
+    {
+        PaintMaterial = PaintMaterial switch
+        {
+            SurfaceMaterial.Dirt => SurfaceMaterial.Rock,
+            SurfaceMaterial.Rock => SurfaceMaterial.Grass,
+            _ => SurfaceMaterial.Dirt,
+        };
     }
 }

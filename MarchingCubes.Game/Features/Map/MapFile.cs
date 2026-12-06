@@ -3,23 +3,25 @@ using MarchingCubes.Features.Terrain;
 namespace MarchingCubes.Features.Map;
 
 /// <summary>
-/// One map file. Save writes the seed and the edited chunks, and Load reads
-/// that same file back. Unedited ground is rebuilt from the seed.
+/// One map file. Save writes the seed, edited density chunks, dig counters,
+/// and painted surface materials. Load rebuilds unedited ground from the seed.
 /// </summary>
 public static class MapFile
 {
-    public const int Version = 3;
+    public const int Version = 4;
     public const string FileName = "map.mcubes";
 
     static readonly byte[] Magic = [(byte)'M', (byte)'C', (byte)'U', (byte)'B'];
 
     public static string DefaultPath => Path.Combine(AppContext.BaseDirectory, FileName);
 
-    public static bool Save(DensityVolume volume, string? path = null)
+    public static bool Save(DensityVolume volume, MaterialField materials, string? path = null)
     {
         path ??= DefaultPath;
         var edits = new List<DensityEdit>();
         volume.CopyEdits(edits, out byte kind, out float plane, out DigCounts finds);
+        var paints = new List<MaterialEdit>();
+        materials.CopyEdits(paints);
 
         string? directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(directory))
@@ -47,10 +49,19 @@ public static class MapFile
                 writer.Write(edit.Samples[i]);
         }
 
+        writer.Write(paints.Count);
+        foreach (MaterialEdit paint in paints)
+        {
+            writer.Write(paint.X);
+            writer.Write(paint.Y);
+            writer.Write(paint.Z);
+            writer.Write(paint.Samples);
+        }
+
         return true;
     }
 
-    public static bool TryLoad(DensityVolume volume, string? path = null)
+    public static bool TryLoad(DensityVolume volume, MaterialField materials, string? path = null)
     {
         path ??= DefaultPath;
         if (!File.Exists(path))
@@ -58,7 +69,7 @@ public static class MapFile
 
         try
         {
-            return Read(volume, path);
+            return Read(volume, materials, path);
         }
         catch (Exception ex) when (ex is EndOfStreamException or IOException or ArgumentException)
         {
@@ -66,7 +77,7 @@ public static class MapFile
         }
     }
 
-    static bool Read(DensityVolume volume, string path)
+    static bool Read(DensityVolume volume, MaterialField materials, string path)
     {
         using var stream = File.OpenRead(path);
         using var reader = new BinaryReader(stream);
@@ -77,7 +88,7 @@ public static class MapFile
         int version = reader.ReadInt32();
         if (reader.ReadInt32() != DensityVolume.Extent)
             return false;
-        if (version is not (2 or 3))
+        if (version is not (2 or 3 or 4))
             return false;
 
         byte kind = reader.ReadByte();
@@ -112,6 +123,30 @@ public static class MapFile
         }
 
         volume.RestoreEdits(kind, plane, new DigCounts(gold, silver, coal, clay, crystal), edits);
+
+        materials.Clear();
+        if (version >= 4)
+        {
+            int paintCount = reader.ReadInt32();
+            if (paintCount < 0)
+                return false;
+
+            int paintSamples = MaterialField.Chunk * MaterialField.Chunk * MaterialField.Chunk;
+            var paints = new List<MaterialEdit>(paintCount);
+            for (int i = 0; i < paintCount; i++)
+            {
+                int x = reader.ReadInt32();
+                int y = reader.ReadInt32();
+                int z = reader.ReadInt32();
+                byte[] buffer = reader.ReadBytes(paintSamples);
+                if (buffer.Length != paintSamples)
+                    return false;
+                paints.Add(new MaterialEdit(x, y, z, buffer));
+            }
+
+            materials.RestoreEdits(paints);
+        }
+
         return true;
     }
 }

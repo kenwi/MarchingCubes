@@ -101,6 +101,7 @@ vec3 projectFind(vec3 position, vec3 normal, float findId)
 void main()
 {
     vec3 n = normalize(fragNormal);
+    // rock / dirt / grass weights come from height fallback or painted MaterialField
     float rockW = clamp(fragColor.a, 0.0, 1.0);
     float dirtW = clamp(fragTex.x, 0.0, 1.0);
     float findW = clamp(fragTex.y, 0.0, 1.0);

@@ -38,6 +38,53 @@ public static class Brush
 
     public static bool IsInstant(SculptTool tool) => tool is SculptTool.Sphere or SculptTool.Box;
 
+    public static bool IsPaint(SculptTool tool) => tool == SculptTool.Paint;
+
+    /// <summary>
+    /// Writes a surface material into samples inside the brush sphere.
+    /// Density is left alone; only the paint layer changes.
+    /// </summary>
+    public static SampleAabb Paint(
+        MaterialField materials,
+        SurfaceMaterial material,
+        Vector3 center,
+        float radius,
+        float falloff)
+    {
+        SampleAabb bounds = BrushBounds(center, radius);
+        int x0 = bounds.X0;
+        int y0 = bounds.Y0;
+        int z0 = bounds.Z0;
+        int x1 = bounds.X1;
+        int y1 = bounds.Y1;
+        int z1 = bounds.Z1;
+        float radiusSq = radius * radius;
+
+        for (int z = z0; z <= z1; z++)
+        {
+            for (int y = y0; y <= y1; y++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    float dx = x - center.X;
+                    float dy = y - center.Y;
+                    float dz = z - center.Z;
+                    float distSq = dx * dx + dy * dy + dz * dz;
+                    if (distSq > radiusSq)
+                        continue;
+
+                    float weight = Weight(MathF.Sqrt(distSq), radius, falloff);
+                    if (weight < 0.35f)
+                        continue;
+
+                    materials.Set(x, y, z, material);
+                }
+            }
+        }
+
+        return bounds;
+    }
+
     public static SampleAabb BrushBounds(Vector3 center, float radius)
     {
         int x0 = Math.Clamp((int)MathF.Floor(center.X - radius), 0, DensityVolume.Extent);
