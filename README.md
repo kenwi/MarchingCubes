@@ -47,7 +47,7 @@ The desktop host opens a 1280x720 window. The web host prints its URL when the d
 | F | Fullscreen |
 | Escape | Release the pointer, then quit. In fly mode it quits immediately |
 
-The Tools panel holds the brush plus Undo / Redo. The Settings panel holds the camera, octree LOD, skirt depth, sun elevation, and mesh view. The marker for the gradual brushes is painted on the surface. Sphere and box draw as 3D wireframes. Density undo is stroke-scoped: one gradual brush drag, one stamp, or one blast is a single history step, and gold / silver counters roll back with it.
+The Tools panel holds the brush plus Undo / Redo. The Settings panel holds the camera, octree LOD, skirt depth, sun elevation, and mesh view. A thin status strip at the top shows the active tool, remesh queue, planted hemisphere count, and last save or load result without growing those panels. The marker for the gradual brushes is painted on the surface. Sphere and box draw as 3D wireframes. Density undo is stroke-scoped: one gradual brush drag, one stamp, or one blast is a single history step, and dig-find counters roll back with it.
 
 ## How it is built
 
@@ -61,7 +61,7 @@ MarchingCubes.Game/Features/Editing     brushes, sphere and box stamps
 MarchingCubes.Game/Features/Camera      6DOF fly, optional roll, and first person
 MarchingCubes.Game/Features/Physics     Box3D terrain meshes and the first-person capsule
 MarchingCubes.Game/Features/Rendering   terrain light, atmosphere, brush decal
-MarchingCubes.Game/Features/Ui          raylib tool and settings panels
+MarchingCubes.Game/Features/Ui          raylib tool and settings panels, editor status strip
 MarchingCubes.Desktop/                  desktop host
 MarchingCubes.Web/                      Blazor WebAssembly host
 MarchingCubes.Tests/                    mesher, LOD, and brush tests

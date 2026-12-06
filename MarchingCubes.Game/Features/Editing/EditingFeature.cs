@@ -25,7 +25,7 @@ public sealed class EditingFeature
     readonly List<HemisphereSite> _planted = new();
     public IReadOnlyList<HemisphereSite> Planted => _planted;
     bool _explodeRequested;
-    const int MaxPlanted = 12;
+    public const int MaxPlanted = 12;
 
     public void HandleKeys()
     {
