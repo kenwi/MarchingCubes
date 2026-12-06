@@ -8,18 +8,10 @@ namespace MarchingCubes.Features.Camera;
 
 public sealed class CameraFeature
 {
-    const float EyeHeight = 1.7f;
-    const float BodyRadius = 0.32f;
     const float PitchLimit = 1.45f;
     const float LookSensitivity = 0.0032f;
     const float WalkSpeed = 6.5f;
     const float SprintSpeed = 14f;
-    const float GroundAccel = 42f;
-    const float GroundDecel = 54f;
-    const float AirAccel = 18f;
-    const float AirDecel = 8f;
-    const float JumpSpeed = 8.2f;
-    const float Gravity = 28f;
 
     readonly SixDofCamera _fly = new();
     Vector3 _body = new(48f, 160f, 64f);
@@ -112,7 +104,8 @@ public sealed class CameraFeature
             _pitch = Math.Clamp(MathF.Asin(Math.Clamp(forward.Y, -1f, 1f)), -PitchLimit, PitchLimit);
             Mode = mode;
             ResetMotion();
-            DropToSurface(volume);
+            DensityWalker.DropToSurface(volume, ref _body);
+            _grounded = true;
             return;
         }
 
@@ -186,21 +179,26 @@ public sealed class CameraFeature
     {
         Vector3 wish = ReadWishDirection();
         float speed = Raylib.IsKeyDown(KeyboardKey.LeftShift) ? SprintSpeed : WalkSpeed;
-        IntegrateHorizontal(wish, speed, dt);
+        _horizontalVelocity = DensityWalker.IntegrateHorizontal(
+            _horizontalVelocity,
+            wish,
+            speed,
+            _grounded,
+            dt);
 
         if (_grounded && Raylib.IsKeyPressed(KeyboardKey.Space))
         {
-            _verticalVelocity = JumpSpeed;
+            _verticalVelocity = DensityWalker.JumpSpeed;
             _grounded = false;
         }
 
-        _verticalVelocity -= Gravity * dt;
+        _verticalVelocity -= DensityWalker.Gravity * dt;
         var velocity = new Vector3(_horizontalVelocity.X, _verticalVelocity, _horizontalVelocity.Z);
-        Vector3 feet = _body - new Vector3(0f, EyeHeight, 0f);
+        Vector3 feet = _body - new Vector3(0f, DensityWalker.EyeHeight, 0f);
         if (!physics.TryMove(feet, velocity, dt, out Vector3 moved, out Vector3 solved, out bool grounded))
             return;
 
-        _body = moved + new Vector3(0f, EyeHeight, 0f);
+        _body = moved + new Vector3(0f, DensityWalker.EyeHeight, 0f);
         _horizontalVelocity = new Vector3(solved.X, 0f, solved.Z);
         _verticalVelocity = grounded && solved.Y < 0f ? 0f : solved.Y;
         _grounded = grounded;
@@ -210,57 +208,17 @@ public sealed class CameraFeature
     {
         Vector3 wish = ReadWishDirection();
         float speed = Raylib.IsKeyDown(KeyboardKey.LeftShift) ? SprintSpeed : WalkSpeed;
-        IntegrateHorizontal(wish, speed, dt);
-
-        Vector3 eye = _body;
-        Vector3 step = _horizontalVelocity * dt;
-        if (step.LengthSquared() > 1e-10f)
-        {
-            TryStep(volume, ref eye, step.X, 0f);
-            TryStep(volume, ref eye, 0f, step.Z);
-        }
-
-        if (_grounded && Raylib.IsKeyPressed(KeyboardKey.Space))
-        {
-            _verticalVelocity = JumpSpeed;
-            _grounded = false;
-        }
-
-        _verticalVelocity -= Gravity * dt;
-        float dy = _verticalVelocity * dt;
-        var dropped = new Vector3(eye.X, eye.Y + dy, eye.Z);
-        if (!Overlaps(volume, dropped))
-        {
-            eye = dropped;
-            _grounded = Overlaps(volume, new Vector3(eye.X, eye.Y - 0.12f, eye.Z));
-            if (_grounded && _verticalVelocity < 0f)
-                _verticalVelocity = 0f;
-        }
-        else if (dy < 0f)
-        {
-            float lifted = dropped.Y;
-            bool freed = false;
-            for (int i = 0; i < 10; i++)
-            {
-                lifted += 0.08f;
-                if (!Overlaps(volume, new Vector3(eye.X, lifted, eye.Z)))
-                {
-                    freed = true;
-                    break;
-                }
-            }
-
-            if (freed && lifted <= eye.Y + 0.15f)
-                eye.Y = lifted;
-            _verticalVelocity = 0f;
-            _grounded = true;
-        }
-        else
-        {
-            _verticalVelocity = 0f;
-        }
-
-        _body = eye;
+        bool jump = Raylib.IsKeyPressed(KeyboardKey.Space);
+        DensityWalker.Step(
+            volume,
+            ref _body,
+            ref _horizontalVelocity,
+            ref _verticalVelocity,
+            ref _grounded,
+            wish,
+            speed,
+            dt,
+            jump);
     }
 
     Vector3 ReadWishDirection()
@@ -282,95 +240,10 @@ public sealed class CameraFeature
         return wish;
     }
 
-    void IntegrateHorizontal(Vector3 wish, float speed, float dt)
-    {
-        Vector3 target = wish.LengthSquared() > 0f ? wish * speed : Vector3.Zero;
-        float rate = wish.LengthSquared() > 0f
-            ? (_grounded ? GroundAccel : AirAccel)
-            : (_grounded ? GroundDecel : AirDecel);
-        _horizontalVelocity = MoveTowards(_horizontalVelocity, target, rate * dt);
-        if (_horizontalVelocity.LengthSquared() < 1e-6f)
-            _horizontalVelocity = Vector3.Zero;
-    }
-
     void ResetMotion()
     {
         _horizontalVelocity = Vector3.Zero;
         _verticalVelocity = 0f;
         _grounded = false;
-    }
-
-    void DropToSurface(DensityVolume volume)
-    {
-        int x = Math.Clamp((int)MathF.Floor(_body.X), 0, DensityVolume.Extent);
-        int z = Math.Clamp((int)MathF.Floor(_body.Z), 0, DensityVolume.Extent);
-        int top = DensityVolume.Extent;
-        if (volume.TryGetGroundHeight(x, z, out float ground))
-            top = Math.Min(DensityVolume.Extent, (int)MathF.Ceiling(ground) + 48);
-        float eye = 8f;
-        for (int y = top; y >= 0; y--)
-        {
-            if (volume.Get(x, y, z) > 0)
-            {
-                eye = y + EyeHeight + 1.1f;
-                break;
-            }
-        }
-
-        _body = new Vector3(x + 0.5f, eye, z + 0.5f);
-        _horizontalVelocity = Vector3.Zero;
-        _verticalVelocity = 0f;
-        _grounded = true;
-    }
-
-    static Vector3 MoveTowards(Vector3 current, Vector3 target, float maxDelta)
-    {
-        Vector3 delta = target - current;
-        float distance = delta.Length();
-        if (distance <= maxDelta || distance < 1e-8f)
-            return target;
-        return current + delta * (maxDelta / distance);
-    }
-
-    static void TryStep(DensityVolume volume, ref Vector3 eye, float dx, float dz)
-    {
-        var step = new Vector3(eye.X + dx, eye.Y, eye.Z + dz);
-        if (!Overlaps(volume, step))
-        {
-            eye = step;
-            return;
-        }
-
-        for (int i = 1; i <= 5; i++)
-        {
-            var up = new Vector3(step.X, eye.Y + i * 0.12f, step.Z);
-            if (!Overlaps(volume, up))
-            {
-                eye = up;
-                return;
-            }
-        }
-    }
-
-    static bool Overlaps(DensityVolume volume, Vector3 eye)
-    {
-        float feet = eye.Y - EyeHeight;
-        float mid = eye.Y - 0.9f;
-        if (Solid(volume, eye.X, feet + 0.08f, eye.Z)) return true;
-        if (Solid(volume, eye.X, mid, eye.Z)) return true;
-        if (Solid(volume, eye.X, eye.Y - 0.25f, eye.Z)) return true;
-        if (Solid(volume, eye.X + BodyRadius, mid, eye.Z)) return true;
-        if (Solid(volume, eye.X - BodyRadius, mid, eye.Z)) return true;
-        if (Solid(volume, eye.X, mid, eye.Z + BodyRadius)) return true;
-        if (Solid(volume, eye.X, mid, eye.Z - BodyRadius)) return true;
-        return false;
-    }
-
-    static bool Solid(DensityVolume volume, float x, float y, float z)
-    {
-        int ix = (int)MathF.Floor(x);
-        int iy = (int)MathF.Floor(y);
-        int iz = (int)MathF.Floor(z);
-        return volume.Get(ix, iy, iz) > 0;
     }
 }

@@ -131,7 +131,14 @@ public sealed class SettingsPanel
         CapturesPointer = UiWidgets.Contains(panel, mouse) || _slider != 0;
     }
 
-    public void Draw(int screenWidth, int screenHeight, CameraFeature camera, OctreeFeature octree, SunLight sun)
+    public void Draw(
+        int screenWidth,
+        int screenHeight,
+        CameraFeature camera,
+        OctreeFeature octree,
+        SunLight sun,
+        bool physicsActive = true,
+        bool canPersist = true)
     {
         Rectangle toggle = ToggleRect(screenWidth);
         if (Collapsed)
@@ -188,6 +195,14 @@ public sealed class SettingsPanel
         y += 46;
         string stats = $"Leaves {octree.ActiveLeaves}   Tris {octree.TriangleCount}";
         Raylib.DrawText(stats, (int)x, (int)y, 16, UiWidgets.Text);
+        y += 22;
+        string motion = physicsActive ? "Physics  Box3D" : "Physics  density walker";
+        Raylib.DrawText(motion, (int)x, (int)y, 16, UiWidgets.Muted);
+        if (!canPersist)
+        {
+            y += 20;
+            Raylib.DrawText("Save needs a desktop host", (int)x, (int)y, 16, UiWidgets.Muted);
+        }
 
         MapButtons(panel, out Rectangle save, out Rectangle load);
         if (Notice.Length > 0)
@@ -221,5 +236,5 @@ public sealed class SettingsPanel
     static Rectangle ToggleRect(int screenWidth) => new(screenWidth - Margin - 108, Margin, 108, 28);
 
     static Rectangle PanelRect(int screenWidth, int screenHeight) =>
-        new(screenWidth - Margin - Width, Margin, Width, Math.Min(780, screenHeight - Margin * 2));
+        new(screenWidth - Margin - Width, Margin, Width, Math.Min(820, screenHeight - Margin * 2));
 }

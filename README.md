@@ -69,7 +69,7 @@ MarchingCubes.Tests/                    mesher, LOD, and brush tests
 
 The game project may reference Rayforge.Core, Raylib-cs, and the vendored Box3D library. It does not reference Blazor or the host projects. Platform differences go through `Context.IsBrowser`.
 
-On the desktop host, first person walks a capsule on Box3D meshes cooked from the marching-cubes surface around the player. Edits rebuild the chunks they touch. The web host has no native Box3D library, so first person there keeps the density-field walker. Roll defaults to on. Turning it off in Settings levels the fly camera and ignores Q and E.
+On the desktop host, first person walks a capsule on Box3D meshes cooked from the marching-cubes surface around the player. Edits rebuild the chunks they touch. The web host has no native Box3D library, so first person there uses the density-field walker with the same accel, step height, and ground snap. Hemisphere debris falls with a soft density settle when Box3D is absent. Settings shows which motion path is active, and Save/Load refuse browser MEMFS with an honest notice instead of a fake success. Roll defaults to on. Turning it off in Settings levels the fly camera and ignores Q and E.
 
 Solid is density above 0. Samples keep a fraction of each density step, so strokes move the surface instead of flipping whole voxels. The octree keeps nearby chunks at full resolution and coarsens chunks farther away. Skirts hide cracks where neighboring chunks differ by one level.
 

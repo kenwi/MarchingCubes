@@ -44,7 +44,11 @@ public sealed class MarchingCubesGame : GameBase
         _physics.Load(Context.IsBrowser, _volume);
         _renderer.Load(Context.IsBrowser);
         _octree.Load(_volume, _camera.Position, _materials);
-        Context.Log.Info($"MarchingCubes ready (browser={Context.IsBrowser}, tris={_octree.TriangleCount})");
+        if (Context.IsBrowser)
+            _status.SetMapNotice(MapFile.BrowserPersistNotice);
+        else if (!_physics.IsActive)
+            _status.SetMapNotice("Physics unavailable");
+        Context.Log.Info($"MarchingCubes ready (browser={Context.IsBrowser}, physics={_physics.IsActive}, tris={_octree.TriangleCount})");
     }
 
     public override void Update(float deltaTime)
@@ -133,7 +137,7 @@ public sealed class MarchingCubesGame : GameBase
             }
         }
 
-        _debris.Tick(deltaTime, _physics);
+        _debris.Tick(deltaTime, _physics, _volume);
         _physics.Step(deltaTime);
         _debris.Sync(_physics);
 
@@ -196,7 +200,14 @@ public sealed class MarchingCubesGame : GameBase
         {
             _tools.Draw(_editing);
             _settings.Notice = _status.MapNotice;
-            _settings.Draw(width, height, _camera, _octree, _renderer.Sun);
+            _settings.Draw(
+                width,
+                height,
+                _camera,
+                _octree,
+                _renderer.Sun,
+                _physics.IsActive,
+                MapFile.CanPersist(Context.IsBrowser));
         }
 
         _status.Draw(width, _editing.Tool, _octree.QueuedRemesh, _editing.Planted.Count, EditingFeature.MaxPlanted);
@@ -214,6 +225,13 @@ public sealed class MarchingCubesGame : GameBase
 
     void SaveMap()
     {
+        if (!MapFile.CanPersist(Context.IsBrowser))
+        {
+            _status.SetMapNotice(MapFile.BrowserPersistNotice);
+            Context.Log.Info("Map save skipped: no durable filesystem in the browser");
+            return;
+        }
+
         try
         {
             MapFile.Save(_volume, _materials);
@@ -229,6 +247,13 @@ public sealed class MarchingCubesGame : GameBase
 
     void LoadMap()
     {
+        if (!MapFile.CanPersist(Context.IsBrowser))
+        {
+            _status.SetMapNotice(MapFile.BrowserPersistNotice);
+            Context.Log.Info("Map load skipped: no durable filesystem in the browser");
+            return;
+        }
+
         try
         {
             if (!MapFile.TryLoad(_volume, _materials))

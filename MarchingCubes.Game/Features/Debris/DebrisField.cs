@@ -135,19 +135,79 @@ public sealed class DebrisChunk
         }
     }
 
-    internal bool Advance(float dt)
+    internal bool Advance(float dt, DensityVolume volume)
     {
         if (_body >= 0)
             return true;
+        if (!IsSimulating)
+            return true;
 
-        const float life = 6f;
         const float gravity = 28f;
+        const float restSpeed = 0.35f;
+        const float groundFriction = 0.82f;
+        const float bounce = 0.12f;
         _age += dt;
         Velocity = new Vector3(Velocity.X, Velocity.Y - gravity * dt, Velocity.Z);
-        Position += Velocity * dt;
+        Vector3 next = Position + Velocity * dt;
+
+        if (Solid(volume, next))
+        {
+            if (Velocity.Y <= 0f && TrySupport(volume, next, out float supportY))
+            {
+                next = new Vector3(next.X, supportY, next.Z);
+                Velocity = new Vector3(Velocity.X * groundFriction, 0f, Velocity.Z * groundFriction);
+                if (Velocity.LengthSquared() <= restSpeed * restSpeed)
+                {
+                    Velocity = Vector3.Zero;
+                    IsSimulating = false;
+                    Position = next;
+                    return true;
+                }
+            }
+            else
+            {
+                // Wall or ceiling: kill the blocked axis and keep the chunk alive.
+                if (Solid(volume, new Vector3(next.X, Position.Y, Position.Z)))
+                    Velocity = new Vector3(0f, Velocity.Y, Velocity.Z);
+                if (Solid(volume, new Vector3(Position.X, Position.Y, next.Z)))
+                    Velocity = new Vector3(Velocity.X, Velocity.Y, 0f);
+                if (Solid(volume, new Vector3(Position.X, next.Y, Position.Z)) && Velocity.Y > 0f)
+                    Velocity = new Vector3(Velocity.X, -Velocity.Y * bounce, Velocity.Z);
+                next = Position + Velocity * dt;
+                if (Solid(volume, next))
+                    next = Position;
+            }
+        }
+
+        Position = next;
         _angle += _spinSpeed * dt;
         Rotation = Quaternion.CreateFromAxisAngle(_spinAxis, _angle);
-        return _age < life && Position.Y > -30f;
+        return Position.Y > -30f;
+    }
+
+    static bool Solid(DensityVolume volume, Vector3 point)
+    {
+        int x = (int)MathF.Floor(point.X);
+        int y = (int)MathF.Floor(point.Y);
+        int z = (int)MathF.Floor(point.Z);
+        return volume.Get(x, y, z) > 0f;
+    }
+
+    static bool TrySupport(DensityVolume volume, Vector3 point, out float supportY)
+    {
+        supportY = point.Y;
+        int x = (int)MathF.Floor(point.X);
+        int z = (int)MathF.Floor(point.Z);
+        int start = Math.Clamp((int)MathF.Floor(point.Y) + 2, 0, DensityVolume.Extent);
+        for (int y = start; y >= 0; y--)
+        {
+            if (volume.Get(x, y, z) <= 0f)
+                continue;
+            supportY = y + 1.05f;
+            return MathF.Abs(supportY - point.Y) <= 1.25f;
+        }
+
+        return false;
     }
 
     internal void Draw(Material material)
@@ -236,7 +296,7 @@ public sealed class DebrisField : IDisposable
         return bounds;
     }
 
-    public void Tick(float dt, PhysicsFeature physics)
+    public void Tick(float dt, PhysicsFeature physics, DensityVolume volume)
     {
         for (int i = 0; i < _chunks.Count; i++)
             _chunks[i].Bind(physics);
@@ -247,7 +307,7 @@ public sealed class DebrisField : IDisposable
         float step = Math.Clamp(dt, 0f, 0.05f);
         for (int i = _chunks.Count - 1; i >= 0; i--)
         {
-            if (_chunks[i].Advance(step))
+            if (_chunks[i].Advance(step, volume))
                 continue;
             _chunks[i].Release();
             _chunks.RemoveAt(i);

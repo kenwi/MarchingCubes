@@ -72,6 +72,15 @@ public class MapTests
     }
 
     [Fact]
+    public void BrowserHostCannotPersistMaps()
+    {
+        Assert.True(MapFile.CanPersist(browser: false));
+        Assert.False(MapFile.CanPersist(browser: true));
+        Assert.False(string.IsNullOrWhiteSpace(MapFile.BrowserPersistNotice));
+        Assert.Contains("filesystem", MapFile.BrowserPersistNotice, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void MissingOrBrokenFileLeavesTheVolumeAlone()
     {
         var volume = new DensityVolume();

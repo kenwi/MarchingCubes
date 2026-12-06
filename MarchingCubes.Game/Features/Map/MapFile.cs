@@ -10,10 +10,17 @@ public static class MapFile
 {
     public const int Version = 4;
     public const string FileName = "map.mcubes";
+    public const string BrowserPersistNotice = "No durable filesystem";
 
     static readonly byte[] Magic = [(byte)'M', (byte)'C', (byte)'U', (byte)'B'];
 
     public static string DefaultPath => Path.Combine(AppContext.BaseDirectory, FileName);
+
+    /// <summary>
+    /// Browser MEMFS writes look successful then vanish on refresh. Refuse them so
+    /// Settings can show an honest notice instead of a fake Saved state.
+    /// </summary>
+    public static bool CanPersist(bool browser) => !browser;
 
     public static bool Save(DensityVolume volume, MaterialField materials, string? path = null)
     {
