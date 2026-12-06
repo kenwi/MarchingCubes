@@ -7,17 +7,16 @@ namespace MarchingCubes.Features.Octree;
 
 public sealed class OctreeFeature : IDisposable
 {
-    const int RemeshBudget = 4;
-
     readonly MarchingCubesMesher _mesher = new();
     readonly SurfaceMap _surface = new();
     readonly NodeResidency _residency = new();
     readonly Dictionary<NodeKey, GpuMesh> _meshes = new();
     readonly List<OctreeLeaf> _leaves = new();
-    readonly Queue<NodeKey> _queue = new();
+    readonly List<NodeKey> _queue = new();
     readonly HashSet<NodeKey> _queued = new();
     readonly HashSet<NodeKey> _live = new();
     readonly List<NodeKey> _drop = new();
+    readonly List<(NodeKey Key, float Score)> _order = new();
 
     DensityVolume? _volume;
     float _meshedSkirt = float.NaN;
@@ -26,6 +25,7 @@ public sealed class OctreeFeature : IDisposable
     public int ActiveLeaves => _leaves.Count;
     public int TriangleCount { get; private set; }
     public int QueuedRemesh => _queue.Count;
+    public int LastRemeshBudget { get; private set; }
 
     public void Load(DensityVolume volume, Vector3 camera)
     {
@@ -66,7 +66,7 @@ public sealed class OctreeFeature : IDisposable
         _residency.MarkRegion(x0, y0, z0, x1, y1, z1);
     }
 
-    public void Update(Vector3 camera)
+    public void Update(Vector3 camera, Vector3? brush = null)
     {
         if (_volume is null)
             return;
@@ -79,7 +79,9 @@ public sealed class OctreeFeature : IDisposable
         }
 
         Select(camera);
-        Drain(RemeshBudget);
+        Prioritize(camera, brush);
+        LastRemeshBudget = RemeshBudget.ForQueue(_queue.Count);
+        Drain(LastRemeshBudget);
         Recount();
     }
 
@@ -150,6 +152,40 @@ public sealed class OctreeFeature : IDisposable
         EvictHidden(skirt);
     }
 
+    void Prioritize(Vector3 camera, Vector3? brush)
+    {
+        if (_queue.Count <= 1)
+            return;
+
+        _order.Clear();
+        for (int i = 0; i < _queue.Count; i++)
+        {
+            NodeKey key = _queue[i];
+            _order.Add((key, RemeshScore(key, camera, brush)));
+        }
+
+        _order.Sort(static (a, b) => a.Score.CompareTo(b.Score));
+        _queue.Clear();
+        for (int i = 0; i < _order.Count; i++)
+            _queue.Add(_order[i].Key);
+    }
+
+    static float RemeshScore(NodeKey key, Vector3 camera, Vector3? brush)
+    {
+        if (brush is Vector3 point && Contains(key, point))
+            return -1f;
+
+        float dx = Outside(camera.X, key.X, key.X + key.Size);
+        float dy = Outside(camera.Y, key.Y, key.Y + key.Size);
+        float dz = Outside(camera.Z, key.Z, key.Z + key.Size);
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    static bool Contains(NodeKey key, Vector3 point) =>
+        point.X >= key.X && point.X < key.X + key.Size
+        && point.Y >= key.Y && point.Y < key.Y + key.Size
+        && point.Z >= key.Z && point.Z < key.Z + key.Size;
+
     static float LeafDistance(OctreeLeaf leaf, Vector3 camera)
     {
         float dx = Outside(camera.X, leaf.X, leaf.X + leaf.Size);
@@ -186,20 +222,24 @@ public sealed class OctreeFeature : IDisposable
 
     void RetainQueued()
     {
-        int count = _queue.Count;
-        for (int i = 0; i < count; i++)
+        int write = 0;
+        for (int i = 0; i < _queue.Count; i++)
         {
-            NodeKey key = _queue.Dequeue();
+            NodeKey key = _queue[i];
             if (_queued.Contains(key))
-                _queue.Enqueue(key);
+                _queue[write++] = key;
         }
+
+        if (write < _queue.Count)
+            _queue.RemoveRange(write, _queue.Count - write);
     }
 
     bool RemeshOne()
     {
         while (_volume is not null && _queue.Count > 0)
         {
-            NodeKey key = _queue.Dequeue();
+            NodeKey key = _queue[0];
+            _queue.RemoveAt(0);
             _queued.Remove(key);
             _residency.Consume(key);
 
@@ -242,7 +282,7 @@ public sealed class OctreeFeature : IDisposable
     void Enqueue(NodeKey key)
     {
         if (_queued.Add(key))
-            _queue.Enqueue(key);
+            _queue.Add(key);
     }
 
     void Recount()
