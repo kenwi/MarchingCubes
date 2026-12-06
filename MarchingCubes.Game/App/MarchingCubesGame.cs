@@ -135,7 +135,8 @@ public sealed class MarchingCubesGame : GameBase
         _physics.Step(deltaTime);
         _debris.Sync(_physics);
 
-        _octree.Update(_camera.Position);
+        Vector3? brush = _editing.HasHit ? _editing.HitPoint : null;
+        _octree.Update(_camera.Position, brush);
         int focusX = Math.Clamp((int)_camera.Position.X, 0, DensityVolume.Extent);
         int focusZ = Math.Clamp((int)_camera.Position.Z, 0, DensityVolume.Extent);
         _ore.Focus(focusX, focusZ);

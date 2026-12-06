@@ -57,6 +57,7 @@ Line("leaves", leafCount.ToString());
 Line("polygonize", Ms(meshFirst, mesh.MedianMs));
 Line("triangles", triangles.ToString());
 Line("ms_per_leaf", (leafCount == 0 ? 0 : mesh.MedianMs / leafCount).ToString("0.000"));
+Line("remesh_budget", $"{RemeshBudget.Base}..{RemeshBudget.Max} (q16={RemeshBudget.ForQueue(16)})");
 Line("spawn_cpu", Ms(rebuildFirst + selectFirst + meshFirst, rebuild.MedianMs + select.MedianMs + mesh.MedianMs));
 Line("fixed_leaf", $"{leafX},{leafY},{leafZ}");
 Line("fixed_leaf_tris", fixedTriangles.ToString());
