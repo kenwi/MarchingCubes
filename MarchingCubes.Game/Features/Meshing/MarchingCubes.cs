@@ -212,8 +212,8 @@ public sealed class MarchingCubesMesher
         Vector3 color;
         float rockMask = 0f;
         float dirtMask = 0f;
-        float goldMask = 0f;
-        float silverMask = 0f;
+        float findMask = 0f;
+        float findId = 0f;
         float grassMask = 0f;
         if (!hasGround)
         {
@@ -229,19 +229,11 @@ public sealed class MarchingCubesMesher
         else
         {
             OreKind ore = OreField.At(position, position.Y + depth);
-            if (ore == OreKind.Gold)
+            if (ore != OreKind.None)
             {
                 color = OreField.Color(ore);
-                goldMask = 1f;
-            }
-            else if (ore == OreKind.Silver)
-            {
-                color = OreField.Color(ore);
-                silverMask = 1f;
-            }
-            else if (ore != OreKind.None)
-            {
-                color = OreField.Color(ore);
+                findMask = 1f;
+                findId = OreField.FindId(ore);
             }
             else
             {
@@ -258,8 +250,8 @@ public sealed class MarchingCubesMesher
         _colors[c + 2] = (byte)(color.Z * 255f);
         _colors[c + 3] = (byte)(rockMask * 255f);
         _texcoords[v * 2] = dirtMask;
-        _texcoords[v * 2 + 1] = goldMask;
-        _texcoords2[v * 2] = silverMask;
+        _texcoords[v * 2 + 1] = findMask;
+        _texcoords2[v * 2] = findId;
         _texcoords2[v * 2 + 1] = grassMask;
         return v;
     }

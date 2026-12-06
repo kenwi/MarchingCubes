@@ -4,8 +4,8 @@ using MarchingCubes.Features.Meshing;
 namespace MarchingCubes.Features.Terrain;
 
 /// <summary>
-/// Marching cubes over the ore samples. A sample is solid when it is gold or
-/// silver, so the mesh is the surface of that set. Built a few chunks at a time.
+/// Marching cubes over the ore samples. A sample is solid when it holds any dig
+/// find, so the mesh is the surface of that set. Built a few chunks at a time.
 /// </summary>
 public sealed class OreSurface
 {

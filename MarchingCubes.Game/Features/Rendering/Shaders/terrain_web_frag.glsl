@@ -66,20 +66,51 @@ vec3 project(int mapId, vec3 position, vec3 normal)
     return color;
 }
 
+vec2 findTileUv(vec2 local, float findId)
+{
+    float id = clamp(floor(findId * 4.0 + 0.5), 0.0, 4.0);
+    float col = mod(id, 3.0);
+    float row = floor(id / 3.0);
+    return (vec2(col, row) + local) * vec2(1.0 / 3.0, 0.5);
+}
+
+vec3 planeFind(vec2 uv, float findId)
+{
+    vec2 p = uv * 0.22;
+    vec2 base = floor(p - 0.5);
+    vec2 f = fract(p - 0.5);
+    vec2 s = f * f * (3.0 - 2.0 * f);
+    return sampleLod(2, findTileUv(tileUv(base, f), findId)) * (1.0 - s.x) * (1.0 - s.y)
+        + sampleLod(2, findTileUv(tileUv(base + vec2(1.0, 0.0), f - vec2(1.0, 0.0)), findId)) * s.x * (1.0 - s.y)
+        + sampleLod(2, findTileUv(tileUv(base + vec2(0.0, 1.0), f - vec2(0.0, 1.0)), findId)) * (1.0 - s.x) * s.y
+        + sampleLod(2, findTileUv(tileUv(base + vec2(1.0, 1.0), f - vec2(1.0, 1.0)), findId)) * s.x * s.y;
+}
+
+vec3 projectFind(vec3 position, vec3 normal, float findId)
+{
+    vec3 w = abs(normal);
+    w = w * w * w * w;
+    w /= w.x + w.y + w.z;
+    vec3 color = vec3(0.0);
+    if (w.x > 0.02) color += planeFind(position.zy, findId) * w.x;
+    if (w.y > 0.02) color += planeFind(position.xz, findId) * w.y;
+    if (w.z > 0.02) color += planeFind(position.xy, findId) * w.z;
+    return color;
+}
+
 void main()
 {
     vec3 n = normalize(fragNormal);
     float rockW = clamp(fragColor.a, 0.0, 1.0);
     float dirtW = clamp(fragTex.x, 0.0, 1.0);
-    float goldW = clamp(fragTex.y, 0.0, 1.0);
-    float silverW = clamp(fragTex2.x, 0.0, 1.0);
+    float findW = clamp(fragTex.y, 0.0, 1.0);
+    float findId = clamp(fragTex2.x, 0.0, 1.0);
     float grassW = clamp(fragTex2.y, 0.0, 1.0);
-    float plain = clamp(1.0 - rockW - dirtW - goldW - silverW - grassW, 0.0, 1.0);
+    float plain = clamp(1.0 - rockW - dirtW - findW - grassW, 0.0, 1.0);
     vec3 albedo = fragColor.rgb * plain;
     if (rockW > 0.001) albedo += project(0, fragPosition, n) * rockW;
     if (dirtW > 0.001) albedo += project(1, fragPosition, n) * dirtW;
-    if (goldW > 0.001) albedo += project(2, fragPosition, n) * goldW;
-    if (silverW > 0.001) albedo += project(3, fragPosition, n) * silverW;
+    if (findW > 0.001) albedo += projectFind(fragPosition, n, findId) * findW;
     if (grassW > 0.001) albedo += project(4, fragPosition, n) * grassW;
     float ndl = max(dot(n, normalize(sunDirection)), 0.0);
     vec3 toLight = cameraPosition - fragWorld;

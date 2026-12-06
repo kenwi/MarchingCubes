@@ -368,11 +368,17 @@ public sealed class MarchingCubesGame : GameBase
             + $"   queue {_octree.QueuedRemesh}   H panels  Tab camera  V view  L lamp  M mesh  {(_camera.RollEnabled ? "Q/E roll" : "roll off")}  X level";
         Raylib.DrawText(line, 16, height - 28, 16, new Color(16, 18, 22, 230));
         Raylib.DrawText($"Gold {_volume.GoldCollected}", 16, height - 52, 18, new Color(230, 190, 70, 255));
-        Raylib.DrawText($"Silver {_volume.SilverCollected}", 150, height - 52, 18, new Color(198, 204, 214, 255));
+        Raylib.DrawText($"Silver {_volume.SilverCollected}", 120, height - 52, 18, new Color(198, 204, 214, 255));
+        Raylib.DrawText($"Coal {_volume.CoalCollected}", 240, height - 52, 18, new Color(110, 108, 106, 255));
+        Raylib.DrawText($"Clay {_volume.ClayCollected}", 340, height - 52, 18, new Color(186, 122, 82, 255));
+        Raylib.DrawText($"Crystal {_volume.CrystalCollected}", 430, height - 52, 18, new Color(120, 165, 230, 255));
         if (_camera.OreOnly && _ore.IsBuilt)
         {
-            Raylib.DrawText($"Gold in ground ~ {_ore.Gold}", 16, height - 76, 18, new Color(230, 190, 70, 255));
-            Raylib.DrawText($"Silver in ground ~ {_ore.Silver}", 280, height - 76, 18, new Color(198, 204, 214, 255));
+            Raylib.DrawText($"Gold ~ {_ore.Gold}", 16, height - 76, 18, new Color(230, 190, 70, 255));
+            Raylib.DrawText($"Silver ~ {_ore.Silver}", 130, height - 76, 18, new Color(198, 204, 214, 255));
+            Raylib.DrawText($"Coal ~ {_ore.Coal}", 250, height - 76, 18, new Color(110, 108, 106, 255));
+            Raylib.DrawText($"Clay ~ {_ore.Clay}", 360, height - 76, 18, new Color(186, 122, 82, 255));
+            Raylib.DrawText($"Crystal ~ {_ore.Crystal}", 460, height - 76, 18, new Color(120, 165, 230, 255));
             if (_camera.OreMesh && !_oreSurface.IsComplete)
                 Raylib.DrawText($"Meshing veins {_oreSurface.ChunksDone} / {OreSurface.ChunkCount}", 16, height - 100, 18, new Color(210, 214, 220, 255));
         }

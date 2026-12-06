@@ -4,8 +4,8 @@ using MarchingCubes.Features.Meshing;
 namespace MarchingCubes.Features.Terrain;
 
 /// <summary>
-/// Coarse sample of the gold and silver in the rock. Each sample stands for a
-/// small cube, so the totals are an estimate of the deposit.
+/// Coarse sample of dig finds in the rock. Each sample stands for a small cube,
+/// so the totals are an estimate of the deposit.
 /// </summary>
 public sealed class OreSurvey
 {
@@ -26,6 +26,9 @@ public sealed class OreSurvey
 
     public int Gold { get; private set; }
     public int Silver { get; private set; }
+    public int Coal { get; private set; }
+    public int Clay { get; private set; }
+    public int Crystal { get; private set; }
     public bool IsBuilt { get; private set; }
     public IReadOnlyList<MeshData> Meshes => _meshes;
 
@@ -58,6 +61,9 @@ public sealed class OreSurvey
         _indices.Clear();
         Gold = 0;
         Silver = 0;
+        Coal = 0;
+        Clay = 0;
+        Crystal = 0;
         int scale = Stride * Stride * Stride;
 
         int x1 = Math.Min(DensityVolume.Extent, _focusX + Window);
@@ -76,10 +82,24 @@ public sealed class OreSurvey
                     if (kind == OreKind.None)
                         continue;
 
-                    if (kind == OreKind.Gold)
-                        Gold += scale;
-                    else
-                        Silver += scale;
+                    switch (kind)
+                    {
+                        case OreKind.Gold:
+                            Gold += scale;
+                            break;
+                        case OreKind.Silver:
+                            Silver += scale;
+                            break;
+                        case OreKind.Coal:
+                            Coal += scale;
+                            break;
+                        case OreKind.Clay:
+                            Clay += scale;
+                            break;
+                        case OreKind.Crystal:
+                            Crystal += scale;
+                            break;
+                    }
 
                     if (_positions.Count / 3 + 8 > MaxVertices)
                         Flush();

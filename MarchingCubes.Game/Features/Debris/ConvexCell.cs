@@ -113,8 +113,8 @@ sealed class ConvexCell
                 colors.Add(look.B);
                 colors.Add((byte)(look.Rock * 255f));
                 texcoords.Add(look.Dirt);
-                texcoords.Add(look.Gold);
-                texcoords2.Add(look.Silver);
+                texcoords.Add(look.Find);
+                texcoords2.Add(look.FindId);
                 texcoords2.Add(look.Grass);
             }
 
