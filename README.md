@@ -47,7 +47,7 @@ The desktop host opens a 1280x720 window. The web host prints its URL when the d
 | F | Fullscreen |
 | Escape | Release the pointer, then quit. In fly mode it quits immediately |
 
-The Tools panel holds the brush plus Undo / Redo. The Settings panel holds the camera, octree LOD, skirt depth, sun elevation, and mesh view. A thin status strip at the top shows the active tool, remesh queue, planted hemisphere count, and last save or load result without growing those panels. The marker for the gradual brushes is painted on the surface. Sphere and box draw as 3D wireframes. Density undo is stroke-scoped: one gradual brush drag, one stamp, or one blast is a single history step, and dig-find counters roll back with it.
+The Tools panel holds the brush plus Undo / Redo. The Settings panel holds the camera, octree LOD, skirt depth, sun elevation, mesh view, and map slots (Save / Load, plus Upload on the web host). A thin status strip at the top shows the active tool, remesh queue, planted hemisphere count, and last save or load result without growing those panels. The marker for the gradual brushes is painted on the surface. Sphere and box draw as 3D wireframes. Density undo is stroke-scoped: one gradual brush drag, one stamp, or one blast is a single history step, and dig-find counters roll back with it.
 
 ## How it is built
 
@@ -61,6 +61,7 @@ MarchingCubes.Game/Features/Editing     brushes, sphere and box stamps
 MarchingCubes.Game/Features/Camera      6DOF fly, optional roll, and first person
 MarchingCubes.Game/Features/Physics     Box3D terrain meshes and the first-person capsule
 MarchingCubes.Game/Features/Rendering   terrain light, atmosphere, brush decal
+MarchingCubes.Game/Features/Map         map.mcubes v4, save slots, host storage
 MarchingCubes.Game/Features/Ui          raylib tool and settings panels, editor status strip
 MarchingCubes.Desktop/                  desktop host
 MarchingCubes.Web/                      Blazor WebAssembly host
@@ -69,7 +70,9 @@ MarchingCubes.Tests/                    mesher, LOD, and brush tests
 
 The game project may reference Rayforge.Core, Raylib-cs, and the vendored Box3D library. It does not reference Blazor or the host projects. Platform differences go through `Context.IsBrowser`.
 
-On the desktop host, first person walks a capsule on Box3D meshes cooked from the marching-cubes surface around the player. Edits rebuild the chunks they touch. The web host has no native Box3D library, so first person there uses the density-field walker with the same accel, step height, and ground snap. Hemisphere debris falls with a soft density settle when Box3D is absent. Settings shows which motion path is active, and Save/Load refuse browser MEMFS with an honest notice instead of a fake success. Roll defaults to on. Turning it off in Settings levels the fly camera and ignores Q and E.
+Settings Save / Load use three map slots. Desktop writes `maps/map-slot-N.mcubes`. The web host keeps slots in browser storage, downloads a `.mcubes` file on save, and can upload a file into the selected slot. Save failures show in the status notice.
+
+On the desktop host, first person walks a capsule on Box3D meshes cooked from the marching-cubes surface around the player. Edits rebuild the chunks they touch. The web host has no native Box3D library, so first person there uses the density-field walker with the same accel, step height, and ground snap. Hemisphere debris falls with a soft density settle when Box3D is absent. Settings shows which motion path is active. Roll defaults to on. Turning it off in Settings levels the fly camera and ignores Q and E.
 
 Solid is density above 0. Samples keep a fraction of each density step, so strokes move the surface instead of flipping whole voxels. The octree keeps nearby chunks at full resolution and coarsens chunks farther away. Skirts hide cracks where neighboring chunks differ by one level.
 

@@ -34,8 +34,10 @@ public sealed class MarchingCubesGame : GameBase
     readonly ToolsPanel _tools = new();
     readonly SettingsPanel _settings = new();
     readonly EditorStatus _status = new();
+    MapStore _maps = null!;
 
     bool _panels = true;
+    bool _waitingUpload;
 
     protected override void OnInitialize()
     {
@@ -44,7 +46,9 @@ public sealed class MarchingCubesGame : GameBase
         _physics.Load(Context.IsBrowser, _volume);
         _renderer.Load(Context.IsBrowser);
         _octree.Load(_volume, _camera.Position, _materials);
-        if (Context.IsBrowser)
+        _maps = MapStore.Create(Context.IsBrowser);
+        _settings.ShowUpload = Context.IsBrowser && MapBrowserUpload.Begin is not null;
+        if (!MapFile.CanPersist(Context.IsBrowser))
             _status.SetMapNotice(MapFile.BrowserPersistNotice);
         else if (!_physics.IsActive)
             _status.SetMapNotice("Physics unavailable");
@@ -96,7 +100,11 @@ public sealed class MarchingCubesGame : GameBase
                 SaveMap();
             if (_settings.ConsumeLoad())
                 LoadMap();
+            if (_settings.ConsumeUpload())
+                BeginUpload();
         }
+
+        PollUpload();
 
         bool overUi = _panels && (_tools.CapturesPointer || _settings.CapturesPointer);
         if (!overUi)
@@ -232,17 +240,29 @@ public sealed class MarchingCubesGame : GameBase
             return;
         }
 
+        int slot = _settings.SelectedSlot;
+        byte[] bytes;
         try
         {
-            MapFile.Save(_volume, _materials);
-            _status.SetMapNotice($"Saved  {MapFile.FileName}");
-            Context.Log.Info($"Saved map {MapFile.DefaultPath}");
+            bytes = MapFile.ToBytes(_volume, _materials);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             _status.SetMapNotice("Save failed");
-            Context.Log.Info($"Map save failed: {ex.Message}");
+            Context.Log.Info($"Map save failed ({MapSlots.Label(slot)}): {ex.Message}");
+            return;
         }
+
+        if (!_maps.Storage.TrySave(slot, bytes, out string error))
+        {
+            _status.SetMapNotice("Save failed");
+            Context.Log.Info($"Map save failed ({MapSlots.Label(slot)}): {error}");
+            return;
+        }
+
+        MapBrowserUpload.Download?.Invoke(MapSlots.FileName(slot), bytes);
+        _status.SetMapNotice($"Saved  {MapSlots.Label(slot)}");
+        Context.Log.Info($"Saved map {MapSlots.Label(slot)}");
     }
 
     void LoadMap()
@@ -254,32 +274,80 @@ public sealed class MarchingCubesGame : GameBase
             return;
         }
 
-        try
+        int slot = _settings.SelectedSlot;
+        if (!_maps.TryLoad(_volume, _materials, slot, out string error))
         {
-            if (!MapFile.TryLoad(_volume, _materials))
+            _status.SetMapNotice(error.Length > 0 ? error : "No map");
+            if (!string.Equals(error, "No map", StringComparison.Ordinal))
+                Context.Log.Info($"Map load failed ({MapSlots.Label(slot)}): {error}");
+            return;
+        }
+
+        ApplyLoadedMap();
+        _status.SetMapNotice($"Loaded  {MapSlots.Label(slot)}");
+        Context.Log.Info($"Loaded map {MapSlots.Label(slot)}");
+    }
+
+    void BeginUpload()
+    {
+        if (MapBrowserUpload.Begin is null)
+            return;
+
+        MapBrowserUpload.Begin();
+        _waitingUpload = true;
+        _status.SetMapNotice("Pick a map");
+    }
+
+    void PollUpload()
+    {
+        if (!_waitingUpload || MapBrowserUpload.TryTake is null)
+            return;
+
+        if (!MapBrowserUpload.TryTake(out byte[] bytes, out string error))
+        {
+            if (error.Length > 0)
             {
-                _status.SetMapNotice("No map");
-                return;
+                _waitingUpload = false;
+                _status.SetMapNotice("Upload failed");
+                Context.Log.Info($"Map upload failed: {error}");
             }
 
-            _editing.TakePlanted();
-            _editing.CancelHistory();
-            _editing.History.Clear();
-            _debris.Clear();
-            _physics.ClearDebris();
-            _ore.Invalidate();
-            _oreSurface.Reset();
-            _octree.Reload(_camera.Position);
-            _physics.DiscardTerrain();
-            _physics.Prepare(_camera.Position);
-            _status.SetMapNotice($"Loaded  {MapFile.FileName}");
-            Context.Log.Info($"Loaded map {MapFile.DefaultPath}");
+            return;
         }
-        catch (Exception ex)
+
+        _waitingUpload = false;
+        int slot = _settings.SelectedSlot;
+        if (!_maps.Storage.TrySave(slot, bytes, out string saveError))
         {
-            _status.SetMapNotice("Load failed");
-            Context.Log.Info($"Map load failed: {ex.Message}");
+            _status.SetMapNotice("Save failed");
+            Context.Log.Info($"Map upload store failed ({MapSlots.Label(slot)}): {saveError}");
+            return;
         }
+
+        if (!MapFile.TryLoad(_volume, _materials, bytes))
+        {
+            _status.SetMapNotice("Broken map");
+            Context.Log.Info($"Map upload was not a valid map for {MapSlots.Label(slot)}");
+            return;
+        }
+
+        ApplyLoadedMap();
+        _status.SetMapNotice($"Loaded  {MapSlots.Label(slot)}");
+        Context.Log.Info($"Uploaded map into {MapSlots.Label(slot)}");
+    }
+
+    void ApplyLoadedMap()
+    {
+        _editing.TakePlanted();
+        _editing.CancelHistory();
+        _editing.History.Clear();
+        _debris.Clear();
+        _physics.ClearDebris();
+        _ore.Invalidate();
+        _oreSurface.Reset();
+        _octree.Reload(_camera.Position);
+        _physics.DiscardTerrain();
+        _physics.Prepare(_camera.Position);
     }
 
     void ApplyHistory(SampleAabb? box)

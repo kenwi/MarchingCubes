@@ -3,8 +3,8 @@ using MarchingCubes.Features.Terrain;
 namespace MarchingCubes.Features.Map;
 
 /// <summary>
-/// One map file. Save writes the seed, edited density chunks, dig counters,
-/// and painted surface materials. Load rebuilds unedited ground from the seed.
+/// Map format v4. Writes the seed, dig find counters, edited density chunks,
+/// and painted surface materials. Unedited ground is rebuilt from the seed on load.
 /// </summary>
 public static class MapFile
 {
@@ -17,25 +17,79 @@ public static class MapFile
     public static string DefaultPath => Path.Combine(AppContext.BaseDirectory, FileName);
 
     /// <summary>
-    /// Browser MEMFS writes look successful then vanish on refresh. Refuse them so
-    /// Settings can show an honest notice instead of a fake Saved state.
+    /// Desktop always persists. Browser MEMFS alone does not; host storage installed
+    /// by the web host makes slots durable again.
     /// </summary>
-    public static bool CanPersist(bool browser) => !browser;
+    public static bool CanPersist(bool browser) =>
+        !browser || MapHostBridge.BrowserStorage is not null;
+
+    public static byte[] ToBytes(DensityVolume volume, MaterialField materials)
+    {
+        using var stream = new MemoryStream();
+        Write(volume, materials, stream);
+        return stream.ToArray();
+    }
+
+    public static bool TryLoad(DensityVolume volume, MaterialField materials, ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+            return false;
+
+        try
+        {
+            using var stream = new MemoryStream(data.ToArray(), writable: false);
+            return Read(volume, materials, stream);
+        }
+        catch (Exception ex) when (ex is EndOfStreamException or IOException or ArgumentException)
+        {
+            return false;
+        }
+    }
 
     public static bool Save(DensityVolume volume, MaterialField materials, string? path = null)
     {
         path ??= DefaultPath;
+        try
+        {
+            string? directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+
+            using var stream = File.Create(path);
+            Write(volume, materials, stream);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryLoad(DensityVolume volume, MaterialField materials, string? path = null)
+    {
+        path ??= DefaultPath;
+        if (!File.Exists(path))
+            return false;
+
+        try
+        {
+            using var stream = File.OpenRead(path);
+            return Read(volume, materials, stream);
+        }
+        catch (Exception ex) when (ex is EndOfStreamException or IOException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    static void Write(DensityVolume volume, MaterialField materials, Stream stream)
+    {
         var edits = new List<DensityEdit>();
         volume.CopyEdits(edits, out byte kind, out float plane, out DigCounts finds);
         var paints = new List<MaterialEdit>();
         materials.CopyEdits(paints);
 
-        string? directory = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(directory))
-            Directory.CreateDirectory(directory);
-
-        using var stream = File.Create(path);
-        using var writer = new BinaryWriter(stream);
+        using var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true);
         writer.Write(Magic.AsSpan());
         writer.Write(Version);
         writer.Write(DensityVolume.Extent);
@@ -65,29 +119,12 @@ public static class MapFile
             writer.Write(paint.Samples);
         }
 
-        return true;
+        writer.Flush();
     }
 
-    public static bool TryLoad(DensityVolume volume, MaterialField materials, string? path = null)
+    static bool Read(DensityVolume volume, MaterialField materials, Stream stream)
     {
-        path ??= DefaultPath;
-        if (!File.Exists(path))
-            return false;
-
-        try
-        {
-            return Read(volume, materials, path);
-        }
-        catch (Exception ex) when (ex is EndOfStreamException or IOException or ArgumentException)
-        {
-            return false;
-        }
-    }
-
-    static bool Read(DensityVolume volume, MaterialField materials, string path)
-    {
-        using var stream = File.OpenRead(path);
-        using var reader = new BinaryReader(stream);
+        using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
         byte[] magic = reader.ReadBytes(Magic.Length);
         if (magic.Length != Magic.Length || !magic.AsSpan().SequenceEqual(Magic))
             return false;

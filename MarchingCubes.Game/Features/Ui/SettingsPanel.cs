@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using MarchingCubes.Features.Map;
 using MarchingCubes.Features.Octree;
 using MarchingCubes.Features.Rendering;
 using MarchingCubes.Features.Terrain;
@@ -17,10 +18,13 @@ public sealed class SettingsPanel
     int _slider;
     bool _saveRequested;
     bool _loadRequested;
+    bool _uploadRequested;
 
     public bool Collapsed { get; private set; }
     public bool CapturesPointer { get; private set; }
     public string Notice { get; set; } = "";
+    public int SelectedSlot { get; private set; }
+    public bool ShowUpload { get; set; }
 
     public bool ConsumeSave()
     {
@@ -33,6 +37,13 @@ public sealed class SettingsPanel
     {
         bool requested = _loadRequested;
         _loadRequested = false;
+        return requested;
+    }
+
+    public bool ConsumeUpload()
+    {
+        bool requested = _uploadRequested;
+        _uploadRequested = false;
         return requested;
     }
 
@@ -121,11 +132,22 @@ public sealed class SettingsPanel
         parms = PickView(parms, MeshDebugView.Wireframe, new Rectangle(x + buttonWidth + 4, y, buttonWidth, 32), mouse, pressed);
         parms = PickView(parms, MeshDebugView.Overlay, new Rectangle(x + (buttonWidth + 4) * 2, y, buttonWidth, 32), mouse, pressed);
 
-        MapButtons(panel, out Rectangle save, out Rectangle load);
-        if (pressed && UiWidgets.Contains(save, mouse))
-            _saveRequested = true;
-        if (pressed && UiWidgets.Contains(load, mouse))
-            _loadRequested = true;
+        MapControls(panel, out Rectangle[] slots, out Rectangle save, out Rectangle load, out Rectangle upload);
+        if (pressed)
+        {
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (UiWidgets.Contains(slots[i], mouse))
+                    SelectedSlot = i;
+            }
+
+            if (UiWidgets.Contains(save, mouse))
+                _saveRequested = true;
+            if (UiWidgets.Contains(load, mouse))
+                _loadRequested = true;
+            if (ShowUpload && UiWidgets.Contains(upload, mouse))
+                _uploadRequested = true;
+        }
 
         octree.Params = parms.Clamp();
         CapturesPointer = UiWidgets.Contains(panel, mouse) || _slider != 0;
@@ -201,14 +223,20 @@ public sealed class SettingsPanel
         if (!canPersist)
         {
             y += 20;
-            Raylib.DrawText("Save needs a desktop host", (int)x, (int)y, 16, UiWidgets.Muted);
+            Raylib.DrawText(MapFile.BrowserPersistNotice, (int)x, (int)y, 16, UiWidgets.Muted);
         }
 
-        MapButtons(panel, out Rectangle save, out Rectangle load);
+        MapControls(panel, out Rectangle[] slots, out Rectangle save, out Rectangle load, out Rectangle upload);
+        Raylib.DrawText("Map", (int)x, (int)(slots[0].Y - 22), 16, UiWidgets.Muted);
+        for (int i = 0; i < slots.Length; i++)
+            UiWidgets.Button(slots[i], $"{i + 1}", SelectedSlot == i, default, false);
+
         if (Notice.Length > 0)
             Raylib.DrawText(Notice, (int)x, (int)(save.Y - 22), 16, UiWidgets.Muted);
         UiWidgets.Button(save, "Save", false, default, false);
         UiWidgets.Button(load, "Load", false, default, false);
+        if (ShowUpload)
+            UiWidgets.Button(upload, "Upload", false, default, false);
     }
 
     float ReadSlider(Rectangle rect, float value, float min, float max, int id, Vector2 mouse, bool down) =>
@@ -224,13 +252,32 @@ public sealed class SettingsPanel
         return parms;
     }
 
-    static void MapButtons(Rectangle panel, out Rectangle save, out Rectangle load)
+    void MapControls(Rectangle panel, out Rectangle[] slots, out Rectangle save, out Rectangle load, out Rectangle upload)
     {
         float x = panel.X + 14;
-        float y = panel.Y + panel.Height - 46;
-        float width = (panel.Width - 36) * 0.5f;
-        save = new Rectangle(x, y, width, 32);
-        load = new Rectangle(x + width + 8, y, width, 32);
+        float inner = panel.Width - 28;
+        float bottom = ShowUpload ? 118f : 86f;
+        float slotY = panel.Y + panel.Height - bottom;
+        float slotWidth = (inner - 8) / MapSlots.Count;
+        slots = new Rectangle[MapSlots.Count];
+        for (int i = 0; i < MapSlots.Count; i++)
+            slots[i] = new Rectangle(x + i * (slotWidth + 4), slotY, slotWidth, 28);
+
+        float rowY = slotY + 36;
+        if (ShowUpload)
+        {
+            float width = (inner - 16) / 3f;
+            save = new Rectangle(x, rowY, width, 32);
+            load = new Rectangle(x + width + 8, rowY, width, 32);
+            upload = new Rectangle(x + (width + 8) * 2, rowY, width, 32);
+        }
+        else
+        {
+            float width = (inner - 8) * 0.5f;
+            save = new Rectangle(x, rowY, width, 32);
+            load = new Rectangle(x + width + 8, rowY, width, 32);
+            upload = default;
+        }
     }
 
     static Rectangle ToggleRect(int screenWidth) => new(screenWidth - Margin - 108, Margin, 108, 28);

@@ -1,9 +1,11 @@
+using MarchingCubes.App;
+using MarchingCubes.Features.Map;
+using MarchingCubes.Web;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+using Microsoft.JSInterop;
 using Rayforge;
 using Rayforge.Web;
-using MarchingCubes.App;
-using MarchingCubes.Web;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
@@ -23,4 +25,9 @@ builder.Services.AddRayforge<MarchingCubesGame>(options =>
     options.RequireUserGesture = false;
 });
 
-await builder.Build().RunAsync();
+var host = builder.Build();
+var js = (IJSInProcessRuntime)host.Services.GetRequiredService<IJSRuntime>();
+var browserMaps = new MapBrowserStorage(js);
+MapHostBridge.InstallBrowserStorage(browserMaps);
+MapBrowserUpload.Install(browserMaps.BeginUpload, browserMaps.TryTakeUpload, browserMaps.Download);
+await host.RunAsync();
