@@ -47,13 +47,26 @@ Stats edited = Repeat(() => editedSink = Sample(volume, leafX, leafY, leafZ));
 
 Console.WriteLine("MarchingCubes profile");
 Console.WriteLine("first includes JIT; median is the steady time over {0} runs", Runs);
+var far = new Vector3(700f, 140f, 680f);
+StreamOrigin farStream = WorldStream.OriginFor(far);
+volume.FocusHills(farStream.X, farStream.Z, WorldStream.Window + 1);
+var farLeaves = new List<OctreeLeaf>();
+double farSelectFirst = Time(() => OctreeSelector.Select(map, far, parameters, farLeaves, farStream));
+Stats farSelect = Repeat(() => OctreeSelector.Select(map, far, parameters, farLeaves, farStream));
+
 Line("extent_m", DensityVolume.Extent.ToString());
+Line("stream_window_m", WorldStream.Window.ToString());
+Line("stream_snap_m", WorldStream.Snap.ToString());
+Line("stream_origin", $"{WorldStream.OriginFor(spawn).X},{WorldStream.OriginFor(spawn).Y},{WorldStream.OriginFor(spawn).Z}");
 Line("construct_kib", Kib(construct));
 Line("seed", Ms(seed.FirstMs, seed.MedianMs));
 Line("seed_heap_kib", Kib(seed.Bytes));
 Line("surface_rebuild", Ms(rebuildFirst, rebuild.MedianMs));
 Line("select", Ms(selectFirst, select.MedianMs));
 Line("leaves", leafCount.ToString());
+Line("far_select", Ms(farSelectFirst, farSelect.MedianMs));
+Line("far_leaves", farLeaves.Count.ToString());
+Line("far_stream_origin", $"{farStream.X},{farStream.Y},{farStream.Z}");
 Line("polygonize", Ms(meshFirst, mesh.MedianMs));
 Line("triangles", triangles.ToString());
 Line("ms_per_leaf", (leafCount == 0 ? 0 : mesh.MedianMs / leafCount).ToString("0.000"));

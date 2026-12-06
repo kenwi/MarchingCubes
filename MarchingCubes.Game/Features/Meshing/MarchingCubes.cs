@@ -204,7 +204,9 @@ public sealed class MarchingCubesMesher
 
         float up = Math.Clamp(normal.Y, 0f, 1f);
         float open = IsCovered(position) ? 0f : 1f;
-        float height = Math.Clamp(position.Y / DensityVolume.Extent, 0f, 1f);
+        // Band against the historical 256 m height so snow and grass stay near hilltops
+        // after the sparse world grew past the streamed tile.
+        float height = Math.Clamp(position.Y / WorldStream.Window, 0f, 1f);
         float snow = Math.Clamp((height - 0.48f) / 0.18f, 0f, 1f) * up * open;
         var rock = new Vector3(0.46f, 0.42f, 0.38f);
         var grass = new Vector3(0.30f, 0.52f, 0.24f);

@@ -50,16 +50,17 @@ public class LandscapeTests
         var map = new SurfaceMap();
         map.Rebuild(volume);
 
-        Assert.True(map.ContainsSurface(0, 0, 0, DensityVolume.Extent));
-        int column = DensityVolume.Extent / 2;
+        Assert.True(map.ContainsSurface(0, 0, 0, WorldStream.Window));
+        int column = 96;
+        volume.FocusHills(0, 0, WorldStream.Window + 1);
         int surface = 16;
-        for (int y = 1; y < DensityVolume.Extent; y++)
+        for (int y = 1; y < WorldStream.Window; y++)
         {
             if (volume.Get(column, y - 1, column) > 0 && volume.Get(column, y, column) <= 0)
                 surface = y;
         }
 
-        int originY = Math.Clamp(surface - 8, 0, DensityVolume.Extent - 16);
+        int originY = Math.Clamp(surface - 8, 0, WorldStream.Window - 16);
         MeshData mesh = new MarchingCubesMesher().Polygonize(volume, column - 8, originY, column - 8, 1, 0f, SkirtMask.None);
         Assert.True(mesh.IndexCount >= 3);
     }

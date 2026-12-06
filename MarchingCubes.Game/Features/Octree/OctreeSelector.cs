@@ -6,14 +6,22 @@ namespace MarchingCubes.Features.Octree;
 
 public static class OctreeSelector
 {
-    public static void Select(SurfaceMap map, Vector3 camera, OctreeParams parameters, List<OctreeLeaf> leaves)
+    public static void Select(SurfaceMap map, Vector3 camera, OctreeParams parameters, List<OctreeLeaf> leaves) =>
+        Select(map, camera, parameters, leaves, WorldStream.OriginFor(camera));
+
+    public static void Select(
+        SurfaceMap map,
+        Vector3 camera,
+        OctreeParams parameters,
+        List<OctreeLeaf> leaves,
+        StreamOrigin stream)
     {
         parameters = parameters.Clamp();
         leaves.Clear();
 
-        int finest = parameters.Enabled ? DensityVolume.Extent >> parameters.MaxDepth : 16;
+        int finest = parameters.Enabled ? WorldStream.Window >> parameters.MaxDepth : 16;
         var raw = new List<(int X, int Y, int Z, int Size)>(128);
-        Walk(map, camera, parameters, finest, 0, 0, 0, DensityVolume.Extent, raw);
+        Walk(map, camera, parameters, finest, stream.X, stream.Y, stream.Z, WorldStream.Window, raw);
         Restrict(map, raw);
 
         var owner = new Dictionary<(int X, int Y, int Z), int>(raw.Count);

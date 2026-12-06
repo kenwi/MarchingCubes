@@ -20,6 +20,7 @@ public sealed class OctreeFeature : IDisposable
 
     DensityVolume? _volume;
     MaterialField? _materials;
+    StreamOrigin _stream;
     float _meshedSkirt = float.NaN;
 
     public OctreeParams Params { get; set; } = OctreeParams.Default;
@@ -27,11 +28,14 @@ public sealed class OctreeFeature : IDisposable
     public int TriangleCount { get; private set; }
     public int QueuedRemesh => _queue.Count;
     public int LastRemeshBudget { get; private set; }
+    public StreamOrigin Stream => _stream;
 
     public void Load(DensityVolume volume, Vector3 camera, MaterialField? materials = null)
     {
         _volume = volume;
         _materials = materials;
+        _stream = WorldStream.OriginFor(camera);
+        FocusHills();
         _surface.Rebuild(volume);
         Params = Params.Clamp();
         _meshedSkirt = Params.SkirtDepth;
@@ -48,6 +52,8 @@ public sealed class OctreeFeature : IDisposable
         if (_volume is null)
             return;
 
+        _stream = WorldStream.OriginFor(camera);
+        FocusHills();
         _surface.Rebuild(_volume);
         _residency.MarkAll();
         _queue.Clear();
@@ -74,6 +80,14 @@ public sealed class OctreeFeature : IDisposable
             return;
 
         Params = Params.Clamp();
+        if (WorldStream.TryRetarget(ref _stream, camera, out _))
+        {
+            FocusHills();
+            _residency.MarkAll();
+            _queue.Clear();
+            _queued.Clear();
+        }
+
         if (MathF.Abs(_meshedSkirt - Params.SkirtDepth) > 0.001f)
         {
             _meshedSkirt = Params.SkirtDepth;
@@ -139,7 +153,7 @@ public sealed class OctreeFeature : IDisposable
 
     void Select(Vector3 camera)
     {
-        OctreeSelector.Select(_surface, camera, Params, _leaves);
+        OctreeSelector.Select(_surface, camera, Params, _leaves, _stream);
         _leaves.Sort((a, b) => LeafDistance(a, camera).CompareTo(LeafDistance(b, camera)));
         byte skirt = Params.SkirtQuantized;
         for (int i = 0; i < _leaves.Count; i++)
@@ -152,6 +166,11 @@ public sealed class OctreeFeature : IDisposable
         }
 
         EvictHidden(skirt);
+    }
+
+    void FocusHills()
+    {
+        _volume?.FocusHills(_stream.X, _stream.Z, WorldStream.Window + 1);
     }
 
     void Prioritize(Vector3 camera, Vector3? brush)
