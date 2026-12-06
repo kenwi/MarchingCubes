@@ -19,10 +19,27 @@ public sealed class OreSurvey
     readonly List<byte> _colors = new(MaxVertices * 4);
     readonly List<ushort> _indices = new(MaxVertices / 8 * 36);
 
+    public const int Window = 256;
+
+    int _focusX;
+    int _focusZ;
+
     public int Gold { get; private set; }
     public int Silver { get; private set; }
     public bool IsBuilt { get; private set; }
     public IReadOnlyList<MeshData> Meshes => _meshes;
+
+    public void Focus(int x, int z)
+    {
+        int originX = Snap(x);
+        int originZ = Snap(z);
+        if (originX == _focusX && originZ == _focusZ)
+            return;
+
+        _focusX = originX;
+        _focusZ = originZ;
+        IsBuilt = false;
+    }
 
     public void Ensure(DensityVolume volume)
     {
@@ -43,9 +60,11 @@ public sealed class OreSurvey
         Silver = 0;
         int scale = Stride * Stride * Stride;
 
-        for (int z = 0; z <= DensityVolume.Extent; z += Stride)
+        int x1 = Math.Min(DensityVolume.Extent, _focusX + Window);
+        int z1 = Math.Min(DensityVolume.Extent, _focusZ + Window);
+        for (int z = _focusZ; z <= z1; z += Stride)
         {
-            for (int x = 0; x <= DensityVolume.Extent; x += Stride)
+            for (int x = _focusX; x <= x1; x += Stride)
             {
                 if (!volume.TryGetGroundHeight(x, z, out float ground))
                     continue;
@@ -72,6 +91,13 @@ public sealed class OreSurvey
 
         Flush();
         IsBuilt = true;
+    }
+
+    static int Snap(int value)
+    {
+        int origin = Math.Clamp(value, 0, DensityVolume.Extent);
+        origin = origin / Window * Window;
+        return Math.Min(origin, Math.Max(0, DensityVolume.Extent - Window));
     }
 
     void Flush()

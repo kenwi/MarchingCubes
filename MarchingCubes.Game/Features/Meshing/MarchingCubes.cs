@@ -272,8 +272,9 @@ public sealed class MarchingCubesMesher
         int x = Math.Clamp((int)MathF.Floor(position.X + 0.5f), 0, DensityVolume.Extent);
         int z = Math.Clamp((int)MathF.Floor(position.Z + 0.5f), 0, DensityVolume.Extent);
         int y = Math.Clamp((int)MathF.Floor(position.Y) + 1, 0, DensityVolume.Extent);
+        int limit = Math.Min(DensityVolume.Extent, y + 128);
         bool sawAir = false;
-        for (int i = y; i <= DensityVolume.Extent; i++)
+        for (int i = y; i <= limit; i++)
         {
             if (_volume.Get(x, i, z) > 0f)
             {

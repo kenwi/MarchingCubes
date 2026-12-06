@@ -10,7 +10,8 @@ namespace MarchingCubes.Features.Terrain;
 public sealed class OreSurface
 {
     public const int Cells = 16;
-    public const int ChunksPerAxis = DensityVolume.Extent / Cells;
+    public const int Window = 256;
+    public const int ChunksPerAxis = Window / Cells;
     public const int ChunkCount = ChunksPerAxis * ChunksPerAxis * ChunksPerAxis;
 
     const int Grid = Cells + 1;
@@ -28,10 +29,24 @@ public sealed class OreSurface
     readonly byte[] _grid = new byte[Grid * Grid * Grid];
 
     int _cursor;
+    int _originX;
+    int _originZ;
 
     public bool IsComplete { get; private set; }
     public int ChunksDone => _cursor;
     public IReadOnlyList<MeshData> Meshes => _meshes;
+
+    public void Focus(int x, int z)
+    {
+        int originX = Snap(x);
+        int originZ = Snap(z);
+        if (originX == _originX && originZ == _originZ)
+            return;
+
+        _originX = originX;
+        _originZ = originZ;
+        Reset();
+    }
 
     public void Reset()
     {
@@ -56,7 +71,7 @@ public sealed class OreSurface
             int ix = cursor % ChunksPerAxis;
             int iy = cursor / ChunksPerAxis % ChunksPerAxis;
             int iz = cursor / (ChunksPerAxis * ChunksPerAxis);
-            Emit(volume, ix * Cells, iy * Cells, iz * Cells);
+            Emit(volume, _originX + ix * Cells, iy * Cells, _originZ + iz * Cells);
         }
 
         if (_cursor >= ChunkCount)
@@ -238,6 +253,13 @@ public sealed class OreSurface
         _indices.Add(start);
         _indices.Add((ushort)(start + 1));
         _indices.Add((ushort)(start + 2));
+    }
+
+    static int Snap(int value)
+    {
+        int origin = Math.Clamp(value, 0, DensityVolume.Extent);
+        origin = origin / Window * Window;
+        return Math.Min(origin, Math.Max(0, DensityVolume.Extent - Window));
     }
 
     void Flush()

@@ -277,8 +277,11 @@ public sealed class CameraFeature
     {
         int x = Math.Clamp((int)MathF.Floor(_body.X), 0, DensityVolume.Extent);
         int z = Math.Clamp((int)MathF.Floor(_body.Z), 0, DensityVolume.Extent);
+        int top = DensityVolume.Extent;
+        if (volume.TryGetGroundHeight(x, z, out float ground))
+            top = Math.Min(DensityVolume.Extent, (int)MathF.Ceiling(ground) + 48);
         float eye = 8f;
-        for (int y = DensityVolume.Extent; y >= 0; y--)
+        for (int y = top; y >= 0; y--)
         {
             if (volume.Get(x, y, z) > 0)
             {

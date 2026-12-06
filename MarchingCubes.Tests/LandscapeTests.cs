@@ -10,6 +10,39 @@ namespace MarchingCubes.Tests;
 public class LandscapeTests
 {
     [Fact]
+    public void SeededWorldStoresOnlyEdits()
+    {
+        var volume = new DensityVolume();
+        volume.SeedTerrain();
+        Assert.Equal(0, volume.EditedChunkCount);
+        float buried = volume.Get(200, 10, 200);
+        Assert.True(buried > 0f);
+
+        volume.Set(100, 100, 100, -4f);
+        Assert.Equal(1, volume.EditedChunkCount);
+        Assert.Equal(-4f, volume.Get(100, 100, 100));
+        Assert.Equal(buried, volume.Get(200, 10, 200));
+    }
+
+    [Fact]
+    public void FarFaceEditDoesNotThrow()
+    {
+        var volume = new DensityVolume();
+        volume.SeedTerrain();
+        int edge = DensityVolume.Extent;
+
+        volume.Set(10, 100, edge, -4f);
+        volume.Set(edge, 100, 10, -4f);
+        volume.Set(10, edge, 10, -4f);
+        volume.Set(edge, edge, edge, -4f);
+
+        Assert.Equal(-4f, volume.Get(10, 100, edge));
+        Assert.Equal(-4f, volume.Get(edge, 100, 10));
+        Assert.Equal(-4f, volume.Get(10, edge, 10));
+        Assert.Equal(-4f, volume.Get(edge, edge, edge));
+    }
+
+    [Fact]
     public void HillsContainASurface()
     {
         var volume = new DensityVolume();
@@ -35,15 +68,6 @@ public class LandscapeTests
     public void SinglePositiveCornerEmitsOneTriangle()
     {
         var volume = new DensityVolume();
-        for (int z = 0; z < DensityVolume.Resolution; z++)
-        {
-            for (int y = 0; y < DensityVolume.Resolution; y++)
-            {
-                for (int x = 0; x < DensityVolume.Resolution; x++)
-                    volume.Set(x, y, z, -1);
-            }
-        }
-
         volume.Set(0, 0, 0, 127);
         MeshData mesh = new MarchingCubesMesher().Polygonize(volume, 0, 0, 0, 1, 0f, SkirtMask.None);
 
@@ -259,9 +283,10 @@ public class LandscapeTests
     {
         var volume = new DensityVolume();
         volume.FillPlane(20f);
+        int top = Math.Min(DensityVolume.Extent, cutY + 24);
         for (int z = 0; z <= 16; z++)
         {
-            for (int y = cutY; y <= DensityVolume.Extent; y++)
+            for (int y = cutY; y <= top; y++)
             {
                 for (int x = 0; x <= 16; x++)
                     volume.Set(x, y, z, -80f);

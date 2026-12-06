@@ -35,6 +35,12 @@ public sealed class NodeResidency
 
     public bool Consume(NodeKey key) => _dirty.Remove(key);
 
+    public void Forget(NodeKey key)
+    {
+        _cached.Remove(key);
+        _dirty.Remove(key);
+    }
+
     public static bool Overlaps(NodeKey key, int x0, int y0, int z0, int x1, int y1, int z1) =>
         key.X <= x1 && key.X + key.Size >= x0
         && key.Y <= y1 && key.Y + key.Size >= y0
