@@ -1,6 +1,6 @@
 # Marching Cubes
 
-An editable landscape built with marching cubes. A 256³ density field is seeded from 2D Perlin noise, meshed on the CPU, and drawn with a distance-based octree. The same game runs in a native window and in the browser.
+An editable landscape built with marching cubes. A sparse 1024 m world is seeded from 2D Perlin noise; a 256 m tile streams around the camera for meshing while edits, dig finds, and paint stay at absolute coordinates. The same game runs in a native window and in the browser.
 
 Play it at [kenwi.github.io/MarchingCubes](https://kenwi.github.io/MarchingCubes/).
 
@@ -54,9 +54,9 @@ The Tools panel holds the brush plus Undo / Redo. The Settings panel holds the c
 `MarchingCubes.Game` is the portable library. Hosts only choose `MarchingCubesGame` and window options.
 
 ```text
-MarchingCubes.Game/Features/Terrain     density volume and 2D Perlin seed
+MarchingCubes.Game/Features/Terrain     sparse density, stream tile, 2D Perlin seed
 MarchingCubes.Game/Features/Meshing     marching cubes, skirts, GPU upload
-MarchingCubes.Game/Features/Octree      distance LOD over 16-cell chunks
+MarchingCubes.Game/Features/Octree      distance LOD over the streamed 256 m tile
 MarchingCubes.Game/Features/Editing     brushes, sphere and box stamps
 MarchingCubes.Game/Features/Camera      6DOF fly, optional roll, and first person
 MarchingCubes.Game/Features/Physics     Box3D terrain meshes and the first-person capsule
@@ -74,7 +74,7 @@ Settings Save / Load use three map slots. Desktop writes `maps/map-slot-N.mcubes
 
 On the desktop host, first person walks a capsule on Box3D meshes cooked from the marching-cubes surface around the player. Edits rebuild the chunks they touch. The web host has no native Box3D library, so first person there uses the density-field walker with the same accel, step height, and ground snap. Hemisphere debris falls with a soft density settle when Box3D is absent. Settings shows which motion path is active. Roll defaults to on. Turning it off in Settings levels the fly camera and ignores Q and E.
 
-Solid is density above 0. Samples keep a fraction of each density step, so strokes move the surface instead of flipping whole voxels. The octree keeps nearby chunks at full resolution and coarsens chunks farther away. Skirts hide cracks where neighboring chunks differ by one level.
+Solid is density above 0. Samples keep a fraction of each density step, so strokes move the surface instead of flipping whole voxels. The octree keeps nearby chunks at full resolution and coarsens chunks farther away inside the streamed tile. When the camera leaves the tile margin, the stream reanchors and remeshes. Skirts hide cracks where neighboring chunks differ by one level. Map files store the world extent, so older 256 m maps do not load into the 1024 m world.
 
 ## Pages
 

@@ -83,7 +83,7 @@ public sealed class CameraFeature
     public void PlaceInitial()
     {
         var eye = new Vector3(72f, 188f, 84f);
-        var target = new Vector3(DensityVolume.Extent * 0.5f, 120f, DensityVolume.Extent * 0.5f);
+        var target = new Vector3(140f, 120f, 140f);
         _fly.SetPose(CameraPose.FromLookAt(eye, target, Vector3.UnitY, 68f));
         _body = eye;
         _yaw = MathF.Atan2(target.Z - eye.Z, target.X - eye.X);

@@ -6,10 +6,11 @@ namespace MarchingCubes.Features.Terrain;
 /// Scalar field for a large world. Unedited ground is a function of position.
 /// A chunk of samples is stored only after a brush or a blast changes it.
 /// Indices still run 0 through <see cref="Extent"/> so neighboring chunks share a face.
+/// The octree meshes a <see cref="WorldStream.Window"/> tile around the camera.
 /// </summary>
 public sealed class DensityVolume
 {
-    public const int Extent = 256;
+    public const int Extent = 1024;
     public const int Resolution = Extent + 1;
     public const int Chunk = 16;
 
@@ -30,7 +31,10 @@ public sealed class DensityVolume
     }
 
     readonly Dictionary<int, short[]> _chunks = new();
-    float[]? _hills;
+    float[]? _hillTile;
+    int _hillOriginX;
+    int _hillOriginZ;
+    int _hillSpan;
 
     FieldKind _kind = FieldKind.Empty;
     float _plane;
@@ -94,7 +98,8 @@ public sealed class DensityVolume
         _kind = FieldKind.Hills;
         _plane = 0f;
         ClearEdits();
-        EnsureHillHeights();
+        ClearHillTile();
+        FocusHills(0, 0, WorldStream.Window + 1);
     }
 
     public void FillPlane(float isoY)
@@ -102,6 +107,49 @@ public sealed class DensityVolume
         _kind = FieldKind.Plane;
         _plane = isoY;
         ClearEdits();
+        ClearHillTile();
+    }
+
+    /// <summary>
+    /// Cache hill heights for the active stream tile so remesh stays cheap while
+    /// the world itself stays larger than the mesh window.
+    /// </summary>
+    public void FocusHills(int originX, int originZ, int span)
+    {
+        if (_kind != FieldKind.Hills)
+            return;
+
+        originX = Math.Clamp(originX, 0, Extent);
+        originZ = Math.Clamp(originZ, 0, Extent);
+        span = Math.Clamp(span, 1, Extent + 1);
+        if (originX + span - 1 > Extent)
+            span = Extent - originX + 1;
+        if (originZ + span - 1 > Extent)
+            span = Math.Min(span, Extent - originZ + 1);
+
+        if (_hillTile is not null
+            && originX == _hillOriginX
+            && originZ == _hillOriginZ
+            && span == _hillSpan)
+            return;
+
+        _hillOriginX = originX;
+        _hillOriginZ = originZ;
+        _hillSpan = span;
+        _hillTile = new float[span * span];
+        const float heightFreq = 0.008f;
+        const float detailFreq = 0.028f;
+        for (int z = 0; z < span; z++)
+        {
+            for (int x = 0; x < span; x++)
+            {
+                int wx = originX + x;
+                int wz = originZ + z;
+                float hills = PerlinNoise.Fbm(wx * heightFreq, wz * heightFreq, 5);
+                float detail = PerlinNoise.Fbm(wx * detailFreq, wz * detailFreq, 3);
+                _hillTile[x + span * z] = 108f + hills * 46f + detail * 8f;
+            }
+        }
     }
 
     /// <summary>
@@ -176,8 +224,7 @@ public sealed class DensityVolume
     {
         _kind = (FieldKind)kind;
         _plane = plane;
-        if (_kind == FieldKind.Hills)
-            EnsureHillHeights();
+        ClearHillTile();
         ClearEdits();
         GoldCollected = finds.Gold;
         SilverCollected = finds.Silver;
@@ -191,6 +238,9 @@ public sealed class DensityVolume
 
             _chunks[Key(edit.X, edit.Y, edit.Z)] = edit.Samples;
         }
+
+        if (_kind == FieldKind.Hills)
+            FocusHills(0, 0, WorldStream.Window + 1);
     }
 
     /// <summary>
@@ -435,31 +485,33 @@ public sealed class DensityVolume
         maxGround += 8f;
     }
 
-    void EnsureHillHeights()
+    void ClearHillTile()
     {
-        if (_hills is not null)
-            return;
-
-        _hills = new float[Resolution * Resolution];
-        const float heightFreq = 0.008f;
-        const float detailFreq = 0.028f;
-        for (int z = 0; z < Resolution; z++)
-        {
-            for (int x = 0; x < Resolution; x++)
-            {
-                float hills = PerlinNoise.Fbm(x * heightFreq, z * heightFreq, 5);
-                float detail = PerlinNoise.Fbm(x * detailFreq, z * detailFreq, 3);
-                _hills[x + Resolution * z] = 108f + hills * 46f + detail * 8f;
-            }
-        }
+        _hillTile = null;
+        _hillOriginX = 0;
+        _hillOriginZ = 0;
+        _hillSpan = 0;
     }
 
     float HillHeight(int x, int z)
     {
-        EnsureHillHeights();
         x = Math.Clamp(x, 0, Extent);
         z = Math.Clamp(z, 0, Extent);
-        return _hills![x + Resolution * z];
+        if (_hillTile is not null
+            && x >= _hillOriginX && x < _hillOriginX + _hillSpan
+            && z >= _hillOriginZ && z < _hillOriginZ + _hillSpan)
+            return _hillTile[(x - _hillOriginX) + _hillSpan * (z - _hillOriginZ)];
+
+        return EvaluateHill(x, z);
+    }
+
+    static float EvaluateHill(int x, int z)
+    {
+        const float heightFreq = 0.008f;
+        const float detailFreq = 0.028f;
+        float hills = PerlinNoise.Fbm(x * heightFreq, z * heightFreq, 5);
+        float detail = PerlinNoise.Fbm(x * detailFreq, z * detailFreq, 3);
+        return 108f + hills * 46f + detail * 8f;
     }
 
     static float Quantize(float value)
