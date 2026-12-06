@@ -26,13 +26,12 @@ public sealed class TerrainRenderer : IDisposable
     Material _colorMaterial;
     Texture2D _rock;
     Texture2D _dirt;
-    Texture2D _gold;
-    Texture2D _silver;
+    Texture2D _finds;
     Texture2D _grass;
     int _rockLoc = -1;
     int _dirtLoc = -1;
-    int _goldLoc = -1;
-    int _silverLoc = -1;
+    int _findsLoc = -1;
+    int _spareLoc = -1;
     int _grassLoc = -1;
     readonly List<GpuMesh> _oreMeshes = new();
     object? _uploadedOre;
@@ -107,20 +106,20 @@ public sealed class TerrainRenderer : IDisposable
 
         _rock = LoadPng("rock.png");
         _dirt = LoadPng("dirt.png");
-        _gold = LoadPng("gold.png");
-        _silver = LoadPng("silver.png");
+        // One atlas for all dig finds keeps WebGL1 under the sampler budget.
+        _finds = LoadPng("finds.png");
         _grass = LoadPng("grass.png");
         _rockLoc = Raylib.GetShaderLocation(_lit, "texture0");
         _dirtLoc = Raylib.GetShaderLocation(_lit, "texture1");
-        _goldLoc = Raylib.GetShaderLocation(_lit, "texture2");
-        _silverLoc = Raylib.GetShaderLocation(_lit, "texture3");
+        _findsLoc = Raylib.GetShaderLocation(_lit, "texture2");
+        _spareLoc = Raylib.GetShaderLocation(_lit, "texture3");
         _grassLoc = Raylib.GetShaderLocation(_lit, "texture4");
         unsafe
         {
             _lit.Locs[(int)ShaderLocationIndex.MapAlbedo] = _rockLoc;
             _lit.Locs[(int)ShaderLocationIndex.MapMetalness] = _dirtLoc;
-            _lit.Locs[(int)ShaderLocationIndex.MapNormal] = _goldLoc;
-            _lit.Locs[(int)ShaderLocationIndex.MapRoughness] = _silverLoc;
+            _lit.Locs[(int)ShaderLocationIndex.MapNormal] = _findsLoc;
+            _lit.Locs[(int)ShaderLocationIndex.MapRoughness] = _spareLoc;
             _lit.Locs[(int)ShaderLocationIndex.MapOcclusion] = _grassLoc;
         }
         _litMaterial = Raylib.LoadMaterialDefault();
@@ -130,8 +129,9 @@ public sealed class TerrainRenderer : IDisposable
         _litMaterial.Shader = _lit;
         Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Albedo, _rock);
         Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Metalness, _dirt);
-        Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Normal, _gold);
-        Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Roughness, _silver);
+        Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Normal, _finds);
+        // Bind the same atlas into the spare slot so the declared sampler stays valid.
+        Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Roughness, _finds);
         Raylib.SetMaterialTexture(ref _litMaterial, MaterialMapIndex.Occlusion, _grass);
         _wireMaterial.Shader = _wire;
         _decalMaterial.Shader = _decal;
@@ -246,10 +246,10 @@ public sealed class TerrainRenderer : IDisposable
             Raylib.SetShaderValueTexture(_lit, _rockLoc, _rock);
         if (_dirtLoc >= 0)
             Raylib.SetShaderValueTexture(_lit, _dirtLoc, _dirt);
-        if (_goldLoc >= 0)
-            Raylib.SetShaderValueTexture(_lit, _goldLoc, _gold);
-        if (_silverLoc >= 0)
-            Raylib.SetShaderValueTexture(_lit, _silverLoc, _silver);
+        if (_findsLoc >= 0)
+            Raylib.SetShaderValueTexture(_lit, _findsLoc, _finds);
+        if (_spareLoc >= 0)
+            Raylib.SetShaderValueTexture(_lit, _spareLoc, _finds);
         if (_grassLoc >= 0)
             Raylib.SetShaderValueTexture(_lit, _grassLoc, _grass);
     }
@@ -290,8 +290,7 @@ public sealed class TerrainRenderer : IDisposable
         Raylib.UnloadShader(_color);
         Raylib.UnloadTexture(_rock);
         Raylib.UnloadTexture(_dirt);
-        Raylib.UnloadTexture(_gold);
-        Raylib.UnloadTexture(_silver);
+        Raylib.UnloadTexture(_finds);
         Raylib.UnloadTexture(_grass);
         foreach (GpuMesh mesh in _oreMeshes)
             mesh.Dispose();

@@ -16,6 +16,9 @@ public class DebrisTests
         Assert.Equal(DebrisKind.Gold, ChunkLook.Dominant(dirt: 4, rock: 4, gold: 5, silver: 1));
         Assert.Equal(DebrisKind.Gold, ChunkLook.Dominant(dirt: 0, rock: 3, gold: 3, silver: 0));
         Assert.Equal(DebrisKind.Silver, ChunkLook.Dominant(dirt: 1, rock: 2, gold: 0, silver: 6));
+        Assert.Equal(DebrisKind.Coal, ChunkLook.Dominant(dirt: 1, rock: 1, gold: 0, silver: 0, coal: 5));
+        Assert.Equal(DebrisKind.Clay, ChunkLook.Dominant(dirt: 0, rock: 1, gold: 0, silver: 0, clay: 4));
+        Assert.Equal(DebrisKind.Crystal, ChunkLook.Dominant(dirt: 0, rock: 0, gold: 1, silver: 1, crystal: 3));
         Assert.Equal(DebrisKind.Rock, ChunkLook.Dominant(dirt: 2, rock: 9, gold: 0, silver: 0));
         Assert.Equal(DebrisKind.Dirt, ChunkLook.Dominant(dirt: 8, rock: 1, gold: 0, silver: 0));
         Assert.Equal(DebrisKind.Grass, ChunkLook.Dominant(dirt: 1, rock: 0, gold: 0, silver: 0, grass: 6));

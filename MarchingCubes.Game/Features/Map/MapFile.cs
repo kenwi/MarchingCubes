@@ -8,7 +8,7 @@ namespace MarchingCubes.Features.Map;
 /// </summary>
 public static class MapFile
 {
-    public const int Version = 2;
+    public const int Version = 3;
     public const string FileName = "map.mcubes";
 
     static readonly byte[] Magic = [(byte)'M', (byte)'C', (byte)'U', (byte)'B'];
@@ -19,7 +19,7 @@ public static class MapFile
     {
         path ??= DefaultPath;
         var edits = new List<DensityEdit>();
-        volume.CopyEdits(edits, out byte kind, out float plane, out int gold, out int silver);
+        volume.CopyEdits(edits, out byte kind, out float plane, out DigCounts finds);
 
         string? directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(directory))
@@ -32,8 +32,11 @@ public static class MapFile
         writer.Write(DensityVolume.Extent);
         writer.Write(kind);
         writer.Write(plane);
-        writer.Write(gold);
-        writer.Write(silver);
+        writer.Write(finds.Gold);
+        writer.Write(finds.Silver);
+        writer.Write(finds.Coal);
+        writer.Write(finds.Clay);
+        writer.Write(finds.Crystal);
         writer.Write(edits.Count);
         foreach (DensityEdit edit in edits)
         {
@@ -70,13 +73,27 @@ public static class MapFile
         byte[] magic = reader.ReadBytes(Magic.Length);
         if (magic.Length != Magic.Length || !magic.AsSpan().SequenceEqual(Magic))
             return false;
-        if (reader.ReadInt32() != Version || reader.ReadInt32() != DensityVolume.Extent)
+
+        int version = reader.ReadInt32();
+        if (reader.ReadInt32() != DensityVolume.Extent)
+            return false;
+        if (version is not (2 or 3))
             return false;
 
         byte kind = reader.ReadByte();
         float plane = reader.ReadSingle();
         int gold = reader.ReadInt32();
         int silver = reader.ReadInt32();
+        int coal = 0;
+        int clay = 0;
+        int crystal = 0;
+        if (version >= 3)
+        {
+            coal = reader.ReadInt32();
+            clay = reader.ReadInt32();
+            crystal = reader.ReadInt32();
+        }
+
         int count = reader.ReadInt32();
         if (count < 0)
             return false;
@@ -94,7 +111,7 @@ public static class MapFile
             edits.Add(new DensityEdit(x, y, z, buffer));
         }
 
-        volume.RestoreEdits(kind, plane, gold, silver, edits);
+        volume.RestoreEdits(kind, plane, new DigCounts(gold, silver, coal, clay, crystal), edits);
         return true;
     }
 }

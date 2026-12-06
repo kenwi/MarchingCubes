@@ -40,6 +40,12 @@ public sealed class DensityVolume
     public int EditedChunkCount => _chunks.Count;
     public int GoldCollected { get; private set; }
     public int SilverCollected { get; private set; }
+    public int CoalCollected { get; private set; }
+    public int ClayCollected { get; private set; }
+    public int CrystalCollected { get; private set; }
+
+    public DigCounts Collected =>
+        new(GoldCollected, SilverCollected, CoalCollected, ClayCollected, CrystalCollected);
 
     public float Get(int x, int y, int z)
     {
@@ -148,12 +154,11 @@ public sealed class DensityVolume
         return false;
     }
 
-    public void CopyEdits(List<DensityEdit> edits, out byte kind, out float plane, out int gold, out int silver)
+    public void CopyEdits(List<DensityEdit> edits, out byte kind, out float plane, out DigCounts finds)
     {
         kind = (byte)_kind;
         plane = _plane;
-        gold = GoldCollected;
-        silver = SilverCollected;
+        finds = Collected;
         edits.Clear();
         foreach ((int key, short[] samples) in _chunks)
         {
@@ -167,15 +172,18 @@ public sealed class DensityVolume
         }
     }
 
-    public void RestoreEdits(byte kind, float plane, int gold, int silver, IReadOnlyList<DensityEdit> edits)
+    public void RestoreEdits(byte kind, float plane, DigCounts finds, IReadOnlyList<DensityEdit> edits)
     {
         _kind = (FieldKind)kind;
         _plane = plane;
         if (_kind == FieldKind.Hills)
             EnsureHillHeights();
         ClearEdits();
-        GoldCollected = gold;
-        SilverCollected = silver;
+        GoldCollected = finds.Gold;
+        SilverCollected = finds.Silver;
+        CoalCollected = finds.Coal;
+        ClayCollected = finds.Clay;
+        CrystalCollected = finds.Crystal;
         foreach (DensityEdit edit in edits)
         {
             if (edit.Samples.Length != Chunk * Chunk * Chunk)
@@ -351,6 +359,9 @@ public sealed class DensityVolume
         _cacheKey = int.MinValue;
         GoldCollected = 0;
         SilverCollected = 0;
+        CoalCollected = 0;
+        ClayCollected = 0;
+        CrystalCollected = 0;
     }
 
     short[] Materialize(int x, int y, int z)
@@ -466,6 +477,15 @@ public sealed class DensityVolume
                 break;
             case OreKind.Silver:
                 SilverCollected++;
+                break;
+            case OreKind.Coal:
+                CoalCollected++;
+                break;
+            case OreKind.Clay:
+                ClayCollected++;
+                break;
+            case OreKind.Crystal:
+                CrystalCollected++;
                 break;
         }
     }

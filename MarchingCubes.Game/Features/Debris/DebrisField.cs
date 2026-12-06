@@ -14,68 +14,80 @@ public enum DebrisKind
     Gold = 2,
     Silver = 3,
     Grass = 4,
+    Coal = 5,
+    Clay = 6,
+    Crystal = 7,
 }
 
 public readonly struct ChunkLook
 {
+    public const int KindCount = 8;
+
     public byte R { get; }
     public byte G { get; }
     public byte B { get; }
     public float Rock { get; }
     public float Dirt { get; }
-    public float Gold { get; }
-    public float Silver { get; }
+    public float Find { get; }
+    public float FindId { get; }
     public float Grass { get; }
 
-    ChunkLook(byte r, byte g, byte b, float rock, float dirt, float gold, float silver, float grass)
+    ChunkLook(byte r, byte g, byte b, float rock, float dirt, float find, float findId, float grass)
     {
         R = r;
         G = g;
         B = b;
         Rock = rock;
         Dirt = dirt;
-        Gold = gold;
-        Silver = silver;
+        Find = find;
+        FindId = findId;
         Grass = grass;
     }
 
     public static ChunkLook For(DebrisKind kind) => kind switch
     {
         DebrisKind.Dirt => new ChunkLook(107, 71, 41, 0f, 1f, 0f, 0f, 0f),
-        DebrisKind.Gold => new ChunkLook(235, 191, 71, 0f, 0f, 1f, 0f, 0f),
-        DebrisKind.Silver => new ChunkLook(194, 199, 209, 0f, 0f, 0f, 1f, 0f),
+        DebrisKind.Gold => new ChunkLook(235, 191, 71, 0f, 0f, 1f, OreField.FindId(OreKind.Gold), 0f),
+        DebrisKind.Silver => new ChunkLook(194, 199, 209, 0f, 0f, 1f, OreField.FindId(OreKind.Silver), 0f),
+        DebrisKind.Coal => new ChunkLook(36, 33, 31, 0f, 0f, 1f, OreField.FindId(OreKind.Coal), 0f),
+        DebrisKind.Clay => new ChunkLook(168, 107, 71, 0f, 0f, 1f, OreField.FindId(OreKind.Clay), 0f),
+        DebrisKind.Crystal => new ChunkLook(115, 158, 224, 0f, 0f, 1f, OreField.FindId(OreKind.Crystal), 0f),
         DebrisKind.Grass => new ChunkLook(77, 133, 61, 0f, 0f, 0f, 0f, 1f),
         _ => new ChunkLook(117, 107, 97, 1f, 0f, 0f, 0f, 0f),
     };
 
-    public static DebrisKind Dominant(int dirt, int rock, int gold, int silver, int grass = 0)
+    public static DebrisKind Dominant(
+        int dirt,
+        int rock,
+        int gold,
+        int silver,
+        int grass = 0,
+        int coal = 0,
+        int clay = 0,
+        int crystal = 0)
     {
-        if (dirt + rock + gold + silver + grass == 0)
+        if (dirt + rock + gold + silver + grass + coal + clay + crystal == 0)
             return DebrisKind.Rock;
 
         int best = gold;
         DebrisKind kind = DebrisKind.Gold;
-        if (silver > best)
-        {
-            best = silver;
-            kind = DebrisKind.Silver;
-        }
-
-        if (rock > best)
-        {
-            best = rock;
-            kind = DebrisKind.Rock;
-        }
-
-        if (dirt > best)
-        {
-            best = dirt;
-            kind = DebrisKind.Dirt;
-        }
-
-        if (grass > best)
-            kind = DebrisKind.Grass;
+        Consider(silver, DebrisKind.Silver, ref best, ref kind);
+        Consider(coal, DebrisKind.Coal, ref best, ref kind);
+        Consider(clay, DebrisKind.Clay, ref best, ref kind);
+        Consider(crystal, DebrisKind.Crystal, ref best, ref kind);
+        Consider(rock, DebrisKind.Rock, ref best, ref kind);
+        Consider(dirt, DebrisKind.Dirt, ref best, ref kind);
+        Consider(grass, DebrisKind.Grass, ref best, ref kind);
         return kind;
+    }
+
+    static void Consider(int count, DebrisKind candidate, ref int best, ref DebrisKind kind)
+    {
+        if (count > best)
+        {
+            best = count;
+            kind = candidate;
+        }
     }
 }
 
@@ -409,25 +421,28 @@ public sealed class DebrisField : IDisposable
 
     static ChunkLook[] Vote(DensityVolume volume, List<Vector3> solid, List<Vector3> sites)
     {
-        var counts = new int[sites.Count * 5];
+        var counts = new int[sites.Count * ChunkLook.KindCount];
         foreach (Vector3 point in solid)
         {
             int site = Nearest(point, sites);
             DebrisKind kind = KindAt(volume, point);
-            counts[site * 5 + (int)kind]++;
+            counts[site * ChunkLook.KindCount + (int)kind]++;
         }
 
         var looks = new ChunkLook[sites.Count];
         for (int i = 0; i < sites.Count; i++)
         {
-            int dirt = counts[i * 5 + (int)DebrisKind.Dirt];
-            int rock = counts[i * 5 + (int)DebrisKind.Rock];
-            int gold = counts[i * 5 + (int)DebrisKind.Gold];
-            int silver = counts[i * 5 + (int)DebrisKind.Silver];
-            int grass = counts[i * 5 + (int)DebrisKind.Grass];
-            DebrisKind kind = dirt + rock + gold + silver + grass == 0
+            int dirt = counts[i * ChunkLook.KindCount + (int)DebrisKind.Dirt];
+            int rock = counts[i * ChunkLook.KindCount + (int)DebrisKind.Rock];
+            int gold = counts[i * ChunkLook.KindCount + (int)DebrisKind.Gold];
+            int silver = counts[i * ChunkLook.KindCount + (int)DebrisKind.Silver];
+            int grass = counts[i * ChunkLook.KindCount + (int)DebrisKind.Grass];
+            int coal = counts[i * ChunkLook.KindCount + (int)DebrisKind.Coal];
+            int clay = counts[i * ChunkLook.KindCount + (int)DebrisKind.Clay];
+            int crystal = counts[i * ChunkLook.KindCount + (int)DebrisKind.Crystal];
+            DebrisKind kind = dirt + rock + gold + silver + grass + coal + clay + crystal == 0
                 ? KindAt(volume, sites[i])
-                : ChunkLook.Dominant(dirt, rock, gold, silver, grass);
+                : ChunkLook.Dominant(dirt, rock, gold, silver, grass, coal, clay, crystal);
             looks[i] = ChunkLook.For(kind);
         }
 
@@ -463,6 +478,12 @@ public sealed class DebrisField : IDisposable
             return DebrisKind.Gold;
         if (ore == OreKind.Silver)
             return DebrisKind.Silver;
+        if (ore == OreKind.Coal)
+            return DebrisKind.Coal;
+        if (ore == OreKind.Clay)
+            return DebrisKind.Clay;
+        if (ore == OreKind.Crystal)
+            return DebrisKind.Crystal;
         if (depth < 0.55f)
             return DebrisKind.Grass;
         return depth < 2f ? DebrisKind.Dirt : DebrisKind.Rock;
