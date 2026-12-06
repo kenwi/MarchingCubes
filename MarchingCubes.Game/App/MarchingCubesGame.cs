@@ -99,6 +99,11 @@ public sealed class MarchingCubesGame : GameBase
         bool captured = _camera.HandlePointer(overUi, Context.MouseCapture);
         _camera.Update(deltaTime, _volume, _physics, overUi, Context.MouseCapture);
 
+        if (_editing.ConsumeUndo())
+            ApplyHistory(_editing.History.Undo(_volume));
+        if (_editing.ConsumeRedo())
+            ApplyHistory(_editing.History.Redo(_volume));
+
         Ray aim = AimRay(width, height, captured);
         SampleAabb? edited = _editing.Apply(_volume, aim, _camera.Mode, captured, overUi, deltaTime);
         if (edited is SampleAabb box)
@@ -106,12 +111,23 @@ public sealed class MarchingCubesGame : GameBase
         if (_editing.ConsumeExplode())
         {
             HemisphereSite[] planted = _editing.TakePlanted();
-            if (planted.Length > 0 && _debris.Explode(_volume, planted, _editing.ChunkCount) is SampleAabb blast)
+            if (planted.Length > 0)
             {
-                MarkEdited(blast);
-                _physics.Prepare(_camera.Position);
+                _editing.BeginHistory(_volume);
                 foreach (HemisphereSite site in planted)
-                    _physics.Prepare(site.Center);
+                    _editing.History.Remember(_volume, Brush.HemisphereBounds(site));
+                if (_debris.Explode(_volume, planted, _editing.ChunkCount) is SampleAabb blast)
+                {
+                    _editing.EndHistory(_volume);
+                    MarkEdited(blast);
+                    _physics.Prepare(_camera.Position);
+                    foreach (HemisphereSite site in planted)
+                        _physics.Prepare(site.Center);
+                }
+                else
+                {
+                    _editing.CancelHistory();
+                }
             }
         }
 
@@ -217,6 +233,8 @@ public sealed class MarchingCubesGame : GameBase
             }
 
             _editing.TakePlanted();
+            _editing.CancelHistory();
+            _editing.History.Clear();
             _debris.Clear();
             _physics.ClearDebris();
             _ore.Invalidate();
@@ -232,6 +250,17 @@ public sealed class MarchingCubesGame : GameBase
             _settings.Notice = "Load failed";
             Context.Log.Info($"Map load failed: {ex.Message}");
         }
+    }
+
+    void ApplyHistory(SampleAabb? box)
+    {
+        if (box is not SampleAabb restored)
+            return;
+
+        MarkEdited(restored);
+        _ore.Invalidate();
+        _oreSurface.Reset();
+        _physics.Prepare(_camera.Position);
     }
 
     void MarkEdited(SampleAabb box)

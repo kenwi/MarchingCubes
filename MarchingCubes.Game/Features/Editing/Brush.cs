@@ -17,12 +17,13 @@ public static class Brush
         Vector3 planeNormal)
     {
         float dt = Math.Clamp(deltaTime, 0f, 0.05f);
-        int x0 = Math.Clamp((int)MathF.Floor(center.X - radius), 0, DensityVolume.Extent);
-        int y0 = Math.Clamp((int)MathF.Floor(center.Y - radius), 0, DensityVolume.Extent);
-        int z0 = Math.Clamp((int)MathF.Floor(center.Z - radius), 0, DensityVolume.Extent);
-        int x1 = Math.Clamp((int)MathF.Ceiling(center.X + radius), 0, DensityVolume.Extent);
-        int y1 = Math.Clamp((int)MathF.Ceiling(center.Y + radius), 0, DensityVolume.Extent);
-        int z1 = Math.Clamp((int)MathF.Ceiling(center.Z + radius), 0, DensityVolume.Extent);
+        SampleAabb bounds = BrushBounds(center, radius);
+        int x0 = bounds.X0;
+        int y0 = bounds.Y0;
+        int z0 = bounds.Z0;
+        int x1 = bounds.X1;
+        int y1 = bounds.Y1;
+        int z1 = bounds.Z1;
         float radiusSq = radius * radius;
 
         if (tool == SculptTool.Smooth)
@@ -30,14 +31,25 @@ public static class Brush
         else
             Stamp(volume, tool, center, radius, radiusSq, strength, falloff, dt, planePoint, planeNormal, x0, y0, z0, x1, y1, z1);
 
-        return new SampleAabb(x0, y0, z0, x1, y1, z1);
+        return bounds;
     }
 
     public const float SphereBlend = 0.35f;
 
     public static bool IsInstant(SculptTool tool) => tool is SculptTool.Sphere or SculptTool.Box;
 
-    public static SampleAabb StampShape(DensityVolume volume, SculptTool tool, Vector3 center, float radius, bool remove)
+    public static SampleAabb BrushBounds(Vector3 center, float radius)
+    {
+        int x0 = Math.Clamp((int)MathF.Floor(center.X - radius), 0, DensityVolume.Extent);
+        int y0 = Math.Clamp((int)MathF.Floor(center.Y - radius), 0, DensityVolume.Extent);
+        int z0 = Math.Clamp((int)MathF.Floor(center.Z - radius), 0, DensityVolume.Extent);
+        int x1 = Math.Clamp((int)MathF.Ceiling(center.X + radius), 0, DensityVolume.Extent);
+        int y1 = Math.Clamp((int)MathF.Ceiling(center.Y + radius), 0, DensityVolume.Extent);
+        int z1 = Math.Clamp((int)MathF.Ceiling(center.Z + radius), 0, DensityVolume.Extent);
+        return new SampleAabb(x0, y0, z0, x1, y1, z1);
+    }
+
+    public static SampleAabb StampBounds(SculptTool tool, Vector3 center, float radius)
     {
         float blend = tool == SculptTool.Sphere ? radius * SphereBlend : 0f;
         float reach = radius + blend;
@@ -47,6 +59,19 @@ public static class Brush
         int x1 = Math.Clamp((int)MathF.Ceiling(center.X + reach), 0, DensityVolume.Extent);
         int y1 = Math.Clamp((int)MathF.Ceiling(center.Y + reach), 0, DensityVolume.Extent);
         int z1 = Math.Clamp((int)MathF.Ceiling(center.Z + reach), 0, DensityVolume.Extent);
+        return new SampleAabb(x0, y0, z0, x1, y1, z1);
+    }
+
+    public static SampleAabb StampShape(DensityVolume volume, SculptTool tool, Vector3 center, float radius, bool remove)
+    {
+        SampleAabb bounds = StampBounds(tool, center, radius);
+        int x0 = bounds.X0;
+        int y0 = bounds.Y0;
+        int z0 = bounds.Z0;
+        int x1 = bounds.X1;
+        int y1 = bounds.Y1;
+        int z1 = bounds.Z1;
+        float blend = tool == SculptTool.Sphere ? radius * SphereBlend : 0f;
 
         for (int z = z0; z <= z1; z++)
         {
@@ -73,6 +98,20 @@ public static class Brush
         return new SampleAabb(x0, y0, z0, x1, y1, z1);
     }
 
+    public static SampleAabb HemisphereBounds(HemisphereSite site)
+    {
+        Vector3 center = site.Center;
+        float radius = MathF.Max(site.Radius, 0f);
+        float reach = radius + radius * SphereBlend;
+        int x0 = Math.Clamp((int)MathF.Floor(center.X - reach), 0, DensityVolume.Extent);
+        int y0 = Math.Clamp((int)MathF.Floor(center.Y - reach), 0, DensityVolume.Extent);
+        int z0 = Math.Clamp((int)MathF.Floor(center.Z - reach), 0, DensityVolume.Extent);
+        int x1 = Math.Clamp((int)MathF.Ceiling(center.X + reach), 0, DensityVolume.Extent);
+        int y1 = Math.Clamp((int)MathF.Ceiling(center.Y + reach), 0, DensityVolume.Extent);
+        int z1 = Math.Clamp((int)MathF.Ceiling(center.Z + reach), 0, DensityVolume.Extent);
+        return new SampleAabb(x0, y0, z0, x1, y1, z1);
+    }
+
     public static SampleAabb CarveHemisphere(DensityVolume volume, HemisphereSite site)
     {
         Vector3 center = site.Center;
@@ -80,13 +119,13 @@ public static class Brush
         axis = axis.LengthSquared() < 1e-8f ? Vector3.UnitY : Vector3.Normalize(axis);
         float radius = MathF.Max(site.Radius, 0f);
         float blend = radius * SphereBlend;
-        float reach = radius + blend;
-        int x0 = Math.Clamp((int)MathF.Floor(center.X - reach), 0, DensityVolume.Extent);
-        int y0 = Math.Clamp((int)MathF.Floor(center.Y - reach), 0, DensityVolume.Extent);
-        int z0 = Math.Clamp((int)MathF.Floor(center.Z - reach), 0, DensityVolume.Extent);
-        int x1 = Math.Clamp((int)MathF.Ceiling(center.X + reach), 0, DensityVolume.Extent);
-        int y1 = Math.Clamp((int)MathF.Ceiling(center.Y + reach), 0, DensityVolume.Extent);
-        int z1 = Math.Clamp((int)MathF.Ceiling(center.Z + reach), 0, DensityVolume.Extent);
+        SampleAabb bounds = HemisphereBounds(site);
+        int x0 = bounds.X0;
+        int y0 = bounds.Y0;
+        int z0 = bounds.Z0;
+        int x1 = bounds.X1;
+        int y1 = bounds.Y1;
+        int z1 = bounds.Z1;
 
         for (int z = z0; z <= z1; z++)
         {

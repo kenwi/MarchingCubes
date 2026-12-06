@@ -185,6 +185,120 @@ public sealed class DensityVolume
         }
     }
 
+    /// <summary>
+    /// Snapshot sparse chunks that overlap the AABB. Keys already in
+    /// <paramref name="dest"/> stay as they are so a stroke can grow.
+    /// A null samples array means the chunk was still seeded.
+    /// </summary>
+    public void CaptureOverlapping(int x0, int y0, int z0, int x1, int y1, int z1, Dictionary<int, short[]?> dest)
+    {
+        if (dest is null)
+            throw new ArgumentNullException(nameof(dest));
+
+        ChunkRange(x0, y0, z0, x1, y1, z1, out int cx0, out int cy0, out int cz0, out int cx1, out int cy1, out int cz1);
+        for (int cz = cz0; cz <= cz1; cz++)
+        {
+            for (int cy = cy0; cy <= cy1; cy++)
+            {
+                for (int cx = cx0; cx <= cx1; cx++)
+                {
+                    int key = cx | (cy << KeyBits) | (cz << (KeyBits * 2));
+                    if (dest.ContainsKey(key))
+                        continue;
+
+                    if (_chunks.TryGetValue(key, out short[]? samples))
+                    {
+                        var copy = new short[samples.Length];
+                        samples.CopyTo(copy);
+                        dest[key] = copy;
+                    }
+                    else
+                    {
+                        dest[key] = null;
+                    }
+                }
+            }
+        }
+    }
+
+    public void CaptureKeys(IEnumerable<int> keys, Dictionary<int, short[]?> dest)
+    {
+        if (dest is null)
+            throw new ArgumentNullException(nameof(dest));
+
+        foreach (int key in keys)
+        {
+            if (_chunks.TryGetValue(key, out short[]? samples))
+            {
+                var copy = new short[samples.Length];
+                samples.CopyTo(copy);
+                dest[key] = copy;
+            }
+            else
+            {
+                dest[key] = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Write sparse chunk snapshots back and restore ore counters.
+    /// </summary>
+    public void RestoreChunks(IReadOnlyDictionary<int, short[]?> chunks, int gold, int silver)
+    {
+        if (chunks is null)
+            throw new ArgumentNullException(nameof(chunks));
+
+        foreach ((int key, short[]? samples) in chunks)
+        {
+            if (samples is null)
+            {
+                _chunks.Remove(key);
+                if (_cacheKey == key)
+                {
+                    _cache = null;
+                    _cacheKey = int.MinValue;
+                }
+                continue;
+            }
+
+            if (samples.Length != Chunk * Chunk * Chunk)
+                throw new ArgumentException("Edited chunk has the wrong size.");
+
+            var copy = new short[samples.Length];
+            samples.CopyTo(copy);
+            _chunks[key] = copy;
+            if (_cacheKey == key)
+                _cache = copy;
+        }
+
+        GoldCollected = gold;
+        SilverCollected = silver;
+    }
+
+    public static void ChunkOrigin(int key, out int x, out int y, out int z)
+    {
+        x = (key & 1023) * Chunk;
+        y = ((key >> KeyBits) & 1023) * Chunk;
+        z = ((key >> (KeyBits * 2)) & 1023) * Chunk;
+    }
+
+    static void ChunkRange(
+        int x0, int y0, int z0, int x1, int y1, int z1,
+        out int cx0, out int cy0, out int cz0, out int cx1, out int cy1, out int cz1)
+    {
+        int maxChunk = Extent >> 4;
+        cx0 = Math.Clamp(Math.Min(x0, x1), 0, Extent) >> 4;
+        cy0 = Math.Clamp(Math.Min(y0, y1), 0, Extent) >> 4;
+        cz0 = Math.Clamp(Math.Min(z0, z1), 0, Extent) >> 4;
+        cx1 = Math.Clamp(Math.Max(x0, x1), 0, Extent) >> 4;
+        cy1 = Math.Clamp(Math.Max(y0, y1), 0, Extent) >> 4;
+        cz1 = Math.Clamp(Math.Max(z0, z1), 0, Extent) >> 4;
+        if (cx1 > maxChunk) cx1 = maxChunk;
+        if (cy1 > maxChunk) cy1 = maxChunk;
+        if (cz1 > maxChunk) cz1 = maxChunk;
+    }
+
     public float Sample(float x, float y, float z)
     {
         if (x < 0f || y < 0f || z < 0f || x > Extent || y > Extent || z > Extent)
