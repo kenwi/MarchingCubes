@@ -431,15 +431,18 @@ public sealed class PhysicsFeature : IDisposable
         {
             B3Plane plane = contacts[i].Plane;
             B3Vec3 normal = plane.Normal;
-            B3Vec3 point = contacts[i].Point;
             if (normal.Y >= WalkableNormalMinY)
             {
                 // Support the body from below. Keeping the real slope here turns
                 // each depenetration into a downhill shove, so standing still slides.
+                // CollideMover planes are relative to the feet origin: Offset is the
+                // separation along the contact normal. Redirect the push straight up
+                // but keep that separation - using the contact point as Offset invents
+                // fake penetration and micro-jumps on slopes.
                 plane = new B3Plane
                 {
                     Normal = new B3Vec3(0f, 1f, 0f),
-                    Offset = point.Y,
+                    Offset = plane.Offset,
                 };
             }
             else if (flattenSteep && normal.Y > -WalkableNormalMinY)
@@ -452,7 +455,7 @@ public sealed class PhysicsFeature : IDisposable
                 plane = new B3Plane
                 {
                     Normal = flat,
-                    Offset = flat.X * point.X + flat.Y * point.Y + flat.Z * point.Z,
+                    Offset = plane.Offset,
                 };
             }
 
