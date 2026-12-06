@@ -73,6 +73,14 @@ public sealed class PhysicsFeature : IDisposable
         _debris.Clear();
     }
 
+    public void DiscardTerrain()
+    {
+        foreach (CollisionChunk chunk in _chunks.Values)
+            chunk.Destroy();
+        _chunks.Clear();
+        _dirty.Clear();
+    }
+
     public void MarkEdited(int x0, int y0, int z0, int x1, int y1, int z1)
     {
         if (!IsActive)

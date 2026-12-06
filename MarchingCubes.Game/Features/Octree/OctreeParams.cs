@@ -16,11 +16,11 @@ public readonly record struct OctreeParams(
     float SkirtDepth,
     MeshDebugView DebugView)
 {
-    public const int MaxAllowedDepth = 4;
+    public const int MaxAllowedDepth = 5;
 
     public static OctreeParams Default => new(
         Enabled: true,
-        MaxDepth: 4,
+        MaxDepth: 5,
         LodFactor: 4f,
         SkirtDepth: 0.45f,
         DebugView: MeshDebugView.Solid);

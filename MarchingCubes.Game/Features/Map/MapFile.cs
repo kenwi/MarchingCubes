@@ -1,15 +1,14 @@
-using System.Runtime.InteropServices;
 using MarchingCubes.Features.Terrain;
 
 namespace MarchingCubes.Features.Map;
 
 /// <summary>
-/// One map file. Save writes the edited density and the original ground, and
-/// Load reads that same file back. There is no picker.
+/// One map file. Save writes the seed and the edited chunks, and Load reads
+/// that same file back. Unedited ground is rebuilt from the seed.
 /// </summary>
 public static class MapFile
 {
-    public const int Version = 1;
+    public const int Version = 2;
     public const string FileName = "map.mcubes";
 
     static readonly byte[] Magic = [(byte)'M', (byte)'C', (byte)'U', (byte)'B'];
@@ -19,11 +18,8 @@ public static class MapFile
     public static bool Save(DensityVolume volume, string? path = null)
     {
         path ??= DefaultPath;
-        int samples = DensityVolume.Resolution * DensityVolume.Resolution * DensityVolume.Resolution;
-        int columns = DensityVolume.Resolution * DensityVolume.Resolution;
-        var sampleBuffer = new short[samples];
-        var groundBuffer = new float[columns];
-        volume.CopyState(sampleBuffer, groundBuffer, out bool hasGround, out int gold, out int silver);
+        var edits = new List<DensityEdit>();
+        volume.CopyEdits(edits, out byte kind, out float plane, out int gold, out int silver);
 
         string? directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(directory))
@@ -34,11 +30,20 @@ public static class MapFile
         writer.Write(Magic.AsSpan());
         writer.Write(Version);
         writer.Write(DensityVolume.Extent);
+        writer.Write(kind);
+        writer.Write(plane);
         writer.Write(gold);
         writer.Write(silver);
-        writer.Write(hasGround);
-        writer.Write(MemoryMarshal.AsBytes(groundBuffer.AsSpan()));
-        writer.Write(MemoryMarshal.AsBytes(sampleBuffer.AsSpan()));
+        writer.Write(edits.Count);
+        foreach (DensityEdit edit in edits)
+        {
+            writer.Write(edit.X);
+            writer.Write(edit.Y);
+            writer.Write(edit.Z);
+            for (int i = 0; i < edit.Samples.Length; i++)
+                writer.Write(edit.Samples[i]);
+        }
+
         return true;
     }
 
@@ -52,7 +57,7 @@ public static class MapFile
         {
             return Read(volume, path);
         }
-        catch (Exception ex) when (ex is EndOfStreamException or IOException)
+        catch (Exception ex) when (ex is EndOfStreamException or IOException or ArgumentException)
         {
             return false;
         }
@@ -60,8 +65,6 @@ public static class MapFile
 
     static bool Read(DensityVolume volume, string path)
     {
-        int samples = DensityVolume.Resolution * DensityVolume.Resolution * DensityVolume.Resolution;
-        int columns = DensityVolume.Resolution * DensityVolume.Resolution;
         using var stream = File.OpenRead(path);
         using var reader = new BinaryReader(stream);
         byte[] magic = reader.ReadBytes(Magic.Length);
@@ -70,31 +73,28 @@ public static class MapFile
         if (reader.ReadInt32() != Version || reader.ReadInt32() != DensityVolume.Extent)
             return false;
 
+        byte kind = reader.ReadByte();
+        float plane = reader.ReadSingle();
         int gold = reader.ReadInt32();
         int silver = reader.ReadInt32();
-        bool hasGround = reader.ReadBoolean();
-        var groundBuffer = new float[columns];
-        if (!ReadBlock(reader, MemoryMarshal.AsBytes(groundBuffer.AsSpan())))
-            return false;
-        var sampleBuffer = new short[samples];
-        if (!ReadBlock(reader, MemoryMarshal.AsBytes(sampleBuffer.AsSpan())))
+        int count = reader.ReadInt32();
+        if (count < 0)
             return false;
 
-        volume.Restore(sampleBuffer, groundBuffer, hasGround, gold, silver);
-        return true;
-    }
-
-    static bool ReadBlock(BinaryReader reader, Span<byte> destination)
-    {
-        int read = 0;
-        while (read < destination.Length)
+        int samples = DensityVolume.Chunk * DensityVolume.Chunk * DensityVolume.Chunk;
+        var edits = new List<DensityEdit>(count);
+        for (int i = 0; i < count; i++)
         {
-            int count = reader.Read(destination[read..]);
-            if (count == 0)
-                return false;
-            read += count;
+            int x = reader.ReadInt32();
+            int y = reader.ReadInt32();
+            int z = reader.ReadInt32();
+            var buffer = new short[samples];
+            for (int s = 0; s < buffer.Length; s++)
+                buffer[s] = reader.ReadInt16();
+            edits.Add(new DensityEdit(x, y, z, buffer));
         }
 
+        volume.RestoreEdits(kind, plane, gold, silver, edits);
         return true;
     }
 }

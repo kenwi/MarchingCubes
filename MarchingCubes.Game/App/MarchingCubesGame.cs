@@ -120,6 +120,10 @@ public sealed class MarchingCubesGame : GameBase
         _debris.Sync(_physics);
 
         _octree.Update(_camera.Position);
+        int focusX = Math.Clamp((int)_camera.Position.X, 0, DensityVolume.Extent);
+        int focusZ = Math.Clamp((int)_camera.Position.Z, 0, DensityVolume.Extent);
+        _ore.Focus(focusX, focusZ);
+        _oreSurface.Focus(focusX, focusZ);
         if (_camera.OreOnly)
             _ore.Ensure(_volume);
         if (_camera.OreOnly && _camera.OreMesh)
@@ -218,7 +222,7 @@ public sealed class MarchingCubesGame : GameBase
             _ore.Invalidate();
             _oreSurface.Reset();
             _octree.Reload(_camera.Position);
-            _physics.MarkEdited(0, 0, 0, DensityVolume.Extent, DensityVolume.Extent, DensityVolume.Extent);
+            _physics.DiscardTerrain();
             _physics.Prepare(_camera.Position);
             _settings.Notice = "Loaded";
             Context.Log.Info($"Loaded map {MapFile.DefaultPath}");

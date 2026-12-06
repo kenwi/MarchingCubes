@@ -16,6 +16,8 @@ public sealed class OctreeFeature : IDisposable
     readonly List<OctreeLeaf> _leaves = new();
     readonly Queue<NodeKey> _queue = new();
     readonly HashSet<NodeKey> _queued = new();
+    readonly HashSet<NodeKey> _live = new();
+    readonly List<NodeKey> _drop = new();
 
     DensityVolume? _volume;
     float _meshedSkirt = float.NaN;
@@ -77,12 +79,15 @@ public sealed class OctreeFeature : IDisposable
         }
 
         Select(camera);
-
-        int budget = RemeshBudget;
-        while (budget > 0 && RemeshOne())
-            budget--;
-
+        Drain(RemeshBudget);
         Recount();
+    }
+
+    void Drain(int budget)
+    {
+        int built = 0;
+        while (built < budget && RemeshOne())
+            built++;
     }
 
     public void Draw(Material material) => Draw(material, null, 0f);
@@ -131,6 +136,7 @@ public sealed class OctreeFeature : IDisposable
     void Select(Vector3 camera)
     {
         OctreeSelector.Select(_surface, camera, Params, _leaves);
+        _leaves.Sort((a, b) => LeafDistance(a, camera).CompareTo(LeafDistance(b, camera)));
         byte skirt = Params.SkirtQuantized;
         for (int i = 0; i < _leaves.Count; i++)
         {
@@ -139,6 +145,39 @@ public sealed class OctreeFeature : IDisposable
             _residency.Remember(key);
             if (!known || _residency.IsDirty(key))
                 Enqueue(key);
+        }
+
+        EvictHidden(skirt);
+    }
+
+    static float LeafDistance(OctreeLeaf leaf, Vector3 camera)
+    {
+        float dx = Outside(camera.X, leaf.X, leaf.X + leaf.Size);
+        float dy = Outside(camera.Y, leaf.Y, leaf.Y + leaf.Size);
+        float dz = Outside(camera.Z, leaf.Z, leaf.Z + leaf.Size);
+        return dx * dx + dy * dy + dz * dz;
+    }
+
+    void EvictHidden(byte skirt)
+    {
+        _live.Clear();
+        for (int i = 0; i < _leaves.Count; i++)
+            _live.Add(_leaves[i].Key(skirt));
+
+        _drop.Clear();
+        foreach (NodeKey key in _meshes.Keys)
+        {
+            if (!_live.Contains(key))
+                _drop.Add(key);
+        }
+
+        for (int i = 0; i < _drop.Count; i++)
+        {
+            NodeKey key = _drop[i];
+            _meshes[key].Dispose();
+            _meshes.Remove(key);
+            _residency.Forget(key);
+            _queued.Remove(key);
         }
     }
 

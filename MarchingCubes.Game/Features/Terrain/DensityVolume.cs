@@ -3,13 +3,15 @@ using System.Numerics;
 namespace MarchingCubes.Features.Terrain;
 
 /// <summary>
-/// Full-resolution scalar field. The far sample is <see cref="Extent"/> so octree
-/// nodes can share faces: indices run 0 through Extent inclusive.
+/// Scalar field for a large world. Unedited ground is a function of position.
+/// A chunk of samples is stored only after a brush or a blast changes it.
+/// Indices still run 0 through <see cref="Extent"/> so neighboring chunks share a face.
 /// </summary>
 public sealed class DensityVolume
 {
-    public const int Extent = 256;
+    public const int Extent = 512;
     public const int Resolution = Extent + 1;
+    public const int Chunk = 16;
 
     /// <summary>
     /// Density change per voxel near the surface. The stored field keeps a fraction
@@ -17,20 +19,48 @@ public sealed class DensityVolume
     /// </summary>
     public const float DensityPerVoxel = 18f;
     const float SampleScale = 32f;
+    const int ChunkMask = Chunk - 1;
+    const int KeyBits = 10;
 
-    readonly short[] _samples = new short[Resolution * Resolution * Resolution];
-    readonly float[] _ground = new float[Resolution * Resolution];
-    bool _hasGround;
+    enum FieldKind : byte
+    {
+        Empty = 0,
+        Plane = 1,
+        Hills = 2,
+    }
+
+    readonly Dictionary<int, short[]> _chunks = new();
+    float[]? _hills;
+
+    FieldKind _kind = FieldKind.Empty;
+    float _plane;
+    int _cacheKey = int.MinValue;
+    short[]? _cache;
+
+    public int EditedChunkCount => _chunks.Count;
+    public int GoldCollected { get; private set; }
+    public int SilverCollected { get; private set; }
 
     public float Get(int x, int y, int z)
     {
         if ((uint)x > Extent || (uint)y > Extent || (uint)z > Extent)
             return -128f;
-        return _samples[Index(x, y, z)] / SampleScale;
-    }
 
-    public int GoldCollected { get; private set; }
-    public int SilverCollected { get; private set; }
+        if (_chunks.Count == 0)
+            return Source(x, y, z);
+
+        int key = Key(x, y, z);
+        if (key != _cacheKey)
+        {
+            _cacheKey = key;
+            _chunks.TryGetValue(key, out _cache);
+        }
+
+        if (_cache is not null)
+            return _cache[Local(x, y, z)] / SampleScale;
+
+        return Source(x, y, z);
+    }
 
     public void Set(int x, int y, int z, float value)
     {
@@ -40,22 +70,32 @@ public sealed class DensityVolume
         float previous = Get(x, y, z);
         float clamped = Math.Clamp(value, -128f, 127f);
         short stored = (short)MathF.Round(clamped * SampleScale);
-        _samples[Index(x, y, z)] = stored;
+        if (!_chunks.TryGetValue(Key(x, y, z), out short[]? chunk))
+        {
+            if (stored / SampleScale == previous)
+                return;
+
+            chunk = Materialize(x, y, z);
+        }
+
+        chunk[Local(x, y, z)] = stored;
         if (previous > 0f && stored <= 0)
             Collect(x, y, z);
     }
 
-    void Collect(int x, int y, int z)
+    public void SeedTerrain()
     {
-        switch (OreField.At(this, x, y, z))
-        {
-            case OreKind.Gold:
-                GoldCollected++;
-                break;
-            case OreKind.Silver:
-                SilverCollected++;
-                break;
-        }
+        _kind = FieldKind.Hills;
+        _plane = 0f;
+        ClearEdits();
+        EnsureHillHeights();
+    }
+
+    public void FillPlane(float isoY)
+    {
+        _kind = FieldKind.Plane;
+        _plane = isoY;
+        ClearEdits();
     }
 
     /// <summary>
@@ -64,14 +104,85 @@ public sealed class DensityVolume
     /// </summary>
     public bool TryGetGroundHeight(int x, int z, out float height)
     {
-        if (!_hasGround || (uint)x > Extent || (uint)z > Extent)
+        if (_kind == FieldKind.Empty || (uint)x > Extent || (uint)z > Extent)
         {
             height = 0f;
             return false;
         }
 
-        height = _ground[x + Resolution * z];
+        height = _kind == FieldKind.Plane ? _plane : HillHeight(x, z);
         return true;
+    }
+
+    public bool SeedCrosses(int x, int y, int z, int size)
+    {
+        if (_kind == FieldKind.Empty)
+            return false;
+
+        if (_kind == FieldKind.Plane)
+        {
+            float top = Quantize((_plane - (y + size)) * DensityPerVoxel);
+            float bottom = Quantize((_plane - y) * DensityPerVoxel);
+            return top <= 0f && bottom > 0f;
+        }
+
+        GroundRange(x, z, size, out float minGround, out float maxGround);
+        float lowest = Quantize((minGround - (y + size)) * DensityPerVoxel);
+        float highest = Quantize((maxGround - y) * DensityPerVoxel);
+        return lowest <= 0f && highest > 0f;
+    }
+
+    public bool EditsOverlap(int x, int y, int z, int size)
+    {
+        foreach (int key in _chunks.Keys)
+        {
+            int cx = (key & 1023) * Chunk;
+            int cy = ((key >> KeyBits) & 1023) * Chunk;
+            int cz = ((key >> (KeyBits * 2)) & 1023) * Chunk;
+            if (cx <= x + size && cx + ChunkMask >= x
+                && cy <= y + size && cy + ChunkMask >= y
+                && cz <= z + size && cz + ChunkMask >= z)
+                return true;
+        }
+
+        return false;
+    }
+
+    public void CopyEdits(List<DensityEdit> edits, out byte kind, out float plane, out int gold, out int silver)
+    {
+        kind = (byte)_kind;
+        plane = _plane;
+        gold = GoldCollected;
+        silver = SilverCollected;
+        edits.Clear();
+        foreach ((int key, short[] samples) in _chunks)
+        {
+            var copy = new short[samples.Length];
+            samples.CopyTo(copy);
+            edits.Add(new DensityEdit(
+                (key & 1023) * Chunk,
+                ((key >> KeyBits) & 1023) * Chunk,
+                ((key >> (KeyBits * 2)) & 1023) * Chunk,
+                copy));
+        }
+    }
+
+    public void RestoreEdits(byte kind, float plane, int gold, int silver, IReadOnlyList<DensityEdit> edits)
+    {
+        _kind = (FieldKind)kind;
+        _plane = plane;
+        if (_kind == FieldKind.Hills)
+            EnsureHillHeights();
+        ClearEdits();
+        GoldCollected = gold;
+        SilverCollected = silver;
+        foreach (DensityEdit edit in edits)
+        {
+            if (edit.Samples.Length != Chunk * Chunk * Chunk)
+                throw new ArgumentException("Edited chunk has the wrong size.");
+
+            _chunks[Key(edit.X, edit.Y, edit.Z)] = edit.Samples;
+        }
     }
 
     public float Sample(float x, float y, float z)
@@ -119,9 +230,92 @@ public sealed class DensityVolume
         return Vector3.Normalize(g);
     }
 
-    public void SeedTerrain()
+    void ClearEdits()
     {
-        _hasGround = true;
+        _chunks.Clear();
+        _cache = null;
+        _cacheKey = int.MinValue;
+        GoldCollected = 0;
+        SilverCollected = 0;
+    }
+
+    short[] Materialize(int x, int y, int z)
+    {
+        int ox = x & ~ChunkMask;
+        int oy = y & ~ChunkMask;
+        int oz = z & ~ChunkMask;
+        var samples = new short[Chunk * Chunk * Chunk];
+        int i = 0;
+        for (int lz = 0; lz < Chunk; lz++)
+        {
+            for (int ly = 0; ly < Chunk; ly++)
+            {
+                for (int lx = 0; lx < Chunk; lx++)
+                    samples[i++] = (short)MathF.Round(Source(ox + lx, oy + ly, oz + lz) * SampleScale);
+            }
+        }
+
+        int key = Key(ox, oy, oz);
+        _chunks[key] = samples;
+        _cacheKey = key;
+        _cache = samples;
+        return samples;
+    }
+
+    float Source(int x, int y, int z)
+    {
+        if (_kind == FieldKind.Empty)
+            return 0f;
+
+        float ground = _kind == FieldKind.Plane ? _plane : HillHeight(x, z);
+        return Quantize((ground - y) * DensityPerVoxel);
+    }
+
+    void GroundRange(int x, int z, int size, out float minGround, out float maxGround)
+    {
+        if (size <= 32)
+        {
+            minGround = float.MaxValue;
+            maxGround = float.MinValue;
+            for (int zz = z; zz <= z + size; zz++)
+            {
+                for (int xx = x; xx <= x + size; xx++)
+                {
+                    float height = HillHeight(xx, zz);
+                    if (height < minGround) minGround = height;
+                    if (height > maxGround) maxGround = height;
+                }
+            }
+
+            return;
+        }
+
+        int step = 8;
+        minGround = float.MaxValue;
+        maxGround = float.MinValue;
+        for (int zz = z; zz <= z + size; zz += step)
+        {
+            for (int xx = x; xx <= x + size; xx += step)
+            {
+                float height = HillHeight(xx, zz);
+                if (height < minGround) minGround = height;
+                if (height > maxGround) maxGround = height;
+            }
+        }
+
+        float corner = HillHeight(x + size, z + size);
+        if (corner < minGround) minGround = corner;
+        if (corner > maxGround) maxGround = corner;
+        minGround -= 8f;
+        maxGround += 8f;
+    }
+
+    void EnsureHillHeights()
+    {
+        if (_hills is not null)
+            return;
+
+        _hills = new float[Resolution * Resolution];
         const float heightFreq = 0.008f;
         const float detailFreq = 0.028f;
         for (int z = 0; z < Resolution; z++)
@@ -130,52 +324,52 @@ public sealed class DensityVolume
             {
                 float hills = PerlinNoise.Fbm(x * heightFreq, z * heightFreq, 5);
                 float detail = PerlinNoise.Fbm(x * detailFreq, z * detailFreq, 3);
-                float surface = 108f + hills * 46f + detail * 8f;
-                _ground[x + Resolution * z] = surface;
-                for (int y = 0; y < Resolution; y++)
-                    Set(x, y, z, (surface - y) * DensityPerVoxel);
+                _hills[x + Resolution * z] = 108f + hills * 46f + detail * 8f;
             }
         }
     }
 
-    public void FillPlane(float isoY)
+    float HillHeight(int x, int z)
     {
-        _hasGround = true;
-        Array.Fill(_ground, isoY);
-        for (int z = 0; z < Resolution; z++)
+        EnsureHillHeights();
+        return _hills![x + Resolution * z];
+    }
+
+    static float Quantize(float value)
+    {
+        float clamped = Math.Clamp(value, -128f, 127f);
+        return (short)MathF.Round(clamped * SampleScale) / SampleScale;
+    }
+
+    void Collect(int x, int y, int z)
+    {
+        switch (OreField.At(this, x, y, z))
         {
-            for (int y = 0; y < Resolution; y++)
-            {
-                float density = (isoY - y) * DensityPerVoxel;
-                for (int x = 0; x < Resolution; x++)
-                    Set(x, y, z, density);
-            }
+            case OreKind.Gold:
+                GoldCollected++;
+                break;
+            case OreKind.Silver:
+                SilverCollected++;
+                break;
         }
     }
 
-    public void CopyState(Span<short> samples, Span<float> ground, out bool hasGround, out int gold, out int silver)
+    static int Key(int x, int y, int z) =>
+        (x >> 4) | ((y >> 4) << KeyBits) | ((z >> 4) << (KeyBits * 2));
+
+    static int Local(int x, int y, int z)
     {
-        if (samples.Length != _samples.Length || ground.Length != _ground.Length)
-            throw new ArgumentException("Map state buffers do not match this volume.");
-
-        _samples.AsSpan().CopyTo(samples);
-        _ground.AsSpan().CopyTo(ground);
-        hasGround = _hasGround;
-        gold = GoldCollected;
-        silver = SilverCollected;
+        int lx = x & ChunkMask;
+        int ly = y & ChunkMask;
+        int lz = z & ChunkMask;
+        return lx + Chunk * (ly + Chunk * lz);
     }
+}
 
-    public void Restore(ReadOnlySpan<short> samples, ReadOnlySpan<float> ground, bool hasGround, int gold, int silver)
-    {
-        if (samples.Length != _samples.Length || ground.Length != _ground.Length)
-            throw new ArgumentException("Map state buffers do not match this volume.");
-
-        samples.CopyTo(_samples);
-        ground.CopyTo(_ground);
-        _hasGround = hasGround;
-        GoldCollected = gold;
-        SilverCollected = silver;
-    }
-
-    static int Index(int x, int y, int z) => x + Resolution * (y + Resolution * z);
+public readonly struct DensityEdit(int x, int y, int z, short[] samples)
+{
+    public int X { get; } = x;
+    public int Y { get; } = y;
+    public int Z { get; } = z;
+    public short[] Samples { get; } = samples;
 }

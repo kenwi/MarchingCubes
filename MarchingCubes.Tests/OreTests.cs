@@ -13,11 +13,12 @@ public class OreTests
         const float ground = 40f;
         int gold = 0;
         int silver = 0;
-        for (int z = 0; z < DensityVolume.Extent; z++)
+        const int span = 256;
+        for (int z = 0; z < span; z++)
         {
             for (int y = 0; y < 40; y++)
             {
-                for (int x = 0; x < DensityVolume.Extent; x++)
+                for (int x = 0; x < span; x++)
                 {
                     var kind = OreField.At(new Vector3(x, y, z), ground);
                     if (ground - y < OreField.RockDepth)
