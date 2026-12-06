@@ -12,7 +12,6 @@ public sealed class CameraFeature
     const float BodyRadius = 0.32f;
     const float PitchLimit = 1.45f;
     const float LookSensitivity = 0.0032f;
-    const float LookSmooth = 28f;
     const float WalkSpeed = 6.5f;
     const float SprintSpeed = 14f;
     const float GroundAccel = 42f;
@@ -26,8 +25,6 @@ public sealed class CameraFeature
     Vector3 _body = new(48f, 160f, 64f);
     float _yaw = 0.6f;
     float _pitch = -0.35f;
-    float _lookYawRate;
-    float _lookPitchRate;
     Vector3 _horizontalVelocity;
     float _verticalVelocity;
     bool _grounded;
@@ -157,7 +154,7 @@ public sealed class CameraFeature
         }
 
         if (!blockLook)
-            Look(mouse, dt);
+            Look(mouse);
         if (physics.IsActive)
             WalkPhysics(dt, physics);
         else
@@ -178,22 +175,11 @@ public sealed class CameraFeature
         return mouse.IsCaptured;
     }
 
-    void Look(IMouseCapture mouse, float dt)
+    void Look(IMouseCapture mouse)
     {
         Vector2 delta = mouse.IsCaptured ? mouse.ConsumeDelta() : Vector2.Zero;
-        float targetYaw = delta.X * LookSensitivity;
-        float targetPitch = -delta.Y * LookSensitivity;
-        float blend = 1f - MathF.Exp(-LookSmooth * dt);
-        _lookYawRate += (targetYaw - _lookYawRate) * blend;
-        _lookPitchRate += (targetPitch - _lookPitchRate) * blend;
-        if (delta.LengthSquared() < 1e-8f && MathF.Abs(_lookYawRate) + MathF.Abs(_lookPitchRate) < 1e-5f)
-        {
-            _lookYawRate = 0f;
-            _lookPitchRate = 0f;
-        }
-
-        _yaw += _lookYawRate;
-        _pitch = Math.Clamp(_pitch + _lookPitchRate, -PitchLimit, PitchLimit);
+        _yaw += delta.X * LookSensitivity;
+        _pitch = Math.Clamp(_pitch - delta.Y * LookSensitivity, -PitchLimit, PitchLimit);
     }
 
     void WalkPhysics(float dt, PhysicsFeature physics)
@@ -311,8 +297,6 @@ public sealed class CameraFeature
     {
         _horizontalVelocity = Vector3.Zero;
         _verticalVelocity = 0f;
-        _lookYawRate = 0f;
-        _lookPitchRate = 0f;
         _grounded = false;
     }
 

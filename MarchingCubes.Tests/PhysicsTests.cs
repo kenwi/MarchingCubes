@@ -92,6 +92,41 @@ public class PhysicsTests
         Assert.InRange(feet.Z, 39.5f, 40.5f);
     }
 
+    [Fact]
+    public void WalkingDownhillStaysSnappedToTheSlope()
+    {
+        const float grade = 0.55f;
+        using var physics = CreateSlopePhysics(grade, out Vector3 feet);
+        var velocity = Vector3.Zero;
+        bool grounded = Settle(physics, ref feet, ref velocity);
+        Assert.True(grounded);
+
+        float maxGap = 0f;
+        float previousY = feet.Y;
+        float maxUnexpected = 0f;
+        for (int i = 0; i < 80; i++)
+        {
+            float beforeX = feet.X;
+            // Walk downhill (negative X lowers the sculpted surface).
+            velocity = new Vector3(-4f, -28f * 0.05f, 0f);
+            physics.TryMove(feet, velocity, 0.05f, out feet, out velocity, out grounded);
+            Assert.True(grounded);
+
+            float dx = feet.X - beforeX;
+            float dy = feet.Y - previousY;
+            float expected = dx * grade;
+            maxUnexpected = MathF.Max(maxUnexpected, MathF.Abs(dy - expected));
+            previousY = feet.Y;
+
+            float surfaceY = 10f + (feet.X - 16f) * grade;
+            maxGap = MathF.Max(maxGap, feet.Y - surfaceY);
+        }
+
+        Assert.True(maxGap < 0.55f, $"max feet-above-surface gap {maxGap:F4}");
+        Assert.True(maxUnexpected < 0.12f, $"unexpected per-frame slope dy {maxUnexpected:F4}");
+        Assert.True(feet.X < 39f);
+    }
+
     static PhysicsFeature CreateSlopePhysics(float grade, out Vector3 feet)
     {
         var volume = new DensityVolume();

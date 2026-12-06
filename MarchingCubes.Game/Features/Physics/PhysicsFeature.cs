@@ -18,6 +18,7 @@ public sealed class PhysicsFeature : IDisposable
     public const float WalkableNormalMinY = 0.5f;
     public const float StepHeight = 0.55f;
     const float MaxResolveUp = 0.12f;
+    const float GroundSnap = 0.45f;
     const float StepProbeSkin = 0.08f;
     const int Chunk = MarchingCubesMesher.Cells;
     const float HorizontalReach = 24f;
@@ -223,11 +224,14 @@ public sealed class PhysicsFeature : IDisposable
                 grounded = true;
         }
 
+        // Keep the feet stuck to walkable ground after horizontal moves (downhill
+        // especially). Marking grounded without snapping left a visible float gap.
         if (!grounded && vy <= 0.05f)
         {
-            float probe = _world.CastMover(origin, in capsule, new B3Vec3(0f, -0.2f, 0f), _filter);
+            float probe = _world.CastMover(origin, in capsule, new B3Vec3(0f, -GroundSnap, 0f), _filter);
             if (probe < 1f)
             {
+                origin = new B3Pos(origin.X, origin.Y - GroundSnap * probe, origin.Z);
                 grounded = true;
                 if (vy < 0f)
                     vy = 0f;
