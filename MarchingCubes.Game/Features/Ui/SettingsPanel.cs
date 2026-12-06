@@ -186,7 +186,7 @@ public sealed class SettingsPanel
         UiWidgets.Button(new Rectangle(x + (buttonWidth + 4) * 2, y, buttonWidth, 32), "Overlay", parms.DebugView == MeshDebugView.Overlay, default, false);
 
         y += 46;
-        string stats = $"Leaves {octree.ActiveLeaves}   Tris {octree.TriangleCount}   Queue {octree.QueuedRemesh}";
+        string stats = $"Leaves {octree.ActiveLeaves}   Tris {octree.TriangleCount}";
         Raylib.DrawText(stats, (int)x, (int)y, 16, UiWidgets.Text);
 
         MapButtons(panel, out Rectangle save, out Rectangle load);

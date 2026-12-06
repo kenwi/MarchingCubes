@@ -33,6 +33,7 @@ public sealed class MarchingCubesGame : GameBase
     readonly TerrainRenderer _renderer = new();
     readonly ToolsPanel _tools = new();
     readonly SettingsPanel _settings = new();
+    readonly EditorStatus _status = new();
 
     bool _panels = true;
 
@@ -194,9 +195,11 @@ public sealed class MarchingCubesGame : GameBase
         if (_panels)
         {
             _tools.Draw(_editing);
+            _settings.Notice = _status.MapNotice;
             _settings.Draw(width, height, _camera, _octree, _renderer.Sun);
         }
 
+        _status.Draw(width, _editing.Tool, _octree.QueuedRemesh, _editing.Planted.Count, EditingFeature.MaxPlanted);
         DrawHud(width, height);
         Raylib.EndDrawing();
     }
@@ -214,12 +217,12 @@ public sealed class MarchingCubesGame : GameBase
         try
         {
             MapFile.Save(_volume, _materials);
-            _settings.Notice = "Saved";
+            _status.SetMapNotice($"Saved  {MapFile.FileName}");
             Context.Log.Info($"Saved map {MapFile.DefaultPath}");
         }
         catch (Exception ex)
         {
-            _settings.Notice = "Save failed";
+            _status.SetMapNotice("Save failed");
             Context.Log.Info($"Map save failed: {ex.Message}");
         }
     }
@@ -230,7 +233,7 @@ public sealed class MarchingCubesGame : GameBase
         {
             if (!MapFile.TryLoad(_volume, _materials))
             {
-                _settings.Notice = "No map";
+                _status.SetMapNotice("No map");
                 return;
             }
 
@@ -244,12 +247,12 @@ public sealed class MarchingCubesGame : GameBase
             _octree.Reload(_camera.Position);
             _physics.DiscardTerrain();
             _physics.Prepare(_camera.Position);
-            _settings.Notice = "Loaded";
+            _status.SetMapNotice($"Loaded  {MapFile.FileName}");
             Context.Log.Info($"Loaded map {MapFile.DefaultPath}");
         }
         catch (Exception ex)
         {
-            _settings.Notice = "Load failed";
+            _status.SetMapNotice("Load failed");
             Context.Log.Info($"Map load failed: {ex.Message}");
         }
     }
@@ -364,9 +367,9 @@ public sealed class MarchingCubesGame : GameBase
     void DrawHud(int width, int height)
     {
         string line =
-            $"{_camera.Mode}   {_editing.Tool}   r {_editing.Radius.ToString("0.0", CultureInfo.InvariantCulture)}"
+            $"{_camera.Mode}   r {_editing.Radius.ToString("0.0", CultureInfo.InvariantCulture)}"
             + $"   leaves {_octree.ActiveLeaves}   tris {_octree.TriangleCount}"
-            + $"   queue {_octree.QueuedRemesh}   H panels  Tab camera  V view  L lamp  M mesh  {(_camera.RollEnabled ? "Q/E roll" : "roll off")}  X level";
+            + $"   H panels  Tab camera  V view  L lamp  M mesh  {(_camera.RollEnabled ? "Q/E roll" : "roll off")}  X level";
         Raylib.DrawText(line, 16, height - 28, 16, new Color(16, 18, 22, 230));
         Raylib.DrawText($"Gold {_volume.GoldCollected}", 16, height - 52, 18, new Color(230, 190, 70, 255));
         Raylib.DrawText($"Silver {_volume.SilverCollected}", 120, height - 52, 18, new Color(198, 204, 214, 255));

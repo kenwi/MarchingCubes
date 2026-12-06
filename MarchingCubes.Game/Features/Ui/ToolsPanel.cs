@@ -146,7 +146,10 @@ public sealed class ToolsPanel
             Raylib.DrawText("Click adds   Shift carves", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Text);
         else
             Raylib.DrawText("Ctrl+Z undo   Ctrl+Y redo", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Muted);
-        UiWidgets.Button(ExplodeRect(panel, editing), "Explode  G", editing.Planted.Count > 0, default, false);
+        string explode = editing.Planted.Count > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"Explode  G  {editing.Planted.Count}/{EditingFeature.MaxPlanted}")
+            : "Explode  G";
+        UiWidgets.Button(ExplodeRect(panel, editing), explode, editing.Planted.Count > 0, default, false);
         UiWidgets.Button(UndoRect(panel, editing), "Undo  Ctrl+Z", editing.History.CanUndo, default, false);
         UiWidgets.Button(RedoRect(panel, editing), "Redo  Ctrl+Y", editing.History.CanRedo, default, false);
     }
