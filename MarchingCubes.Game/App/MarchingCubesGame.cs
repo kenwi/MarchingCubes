@@ -22,6 +22,7 @@ namespace MarchingCubes.App;
 public sealed class MarchingCubesGame : GameBase
 {
     readonly DensityVolume _volume = new();
+    readonly MaterialField _materials = new();
     readonly OreSurvey _ore = new();
     readonly OreSurface _oreSurface = new();
     readonly PhysicsFeature _physics = new();
@@ -41,7 +42,7 @@ public sealed class MarchingCubesGame : GameBase
         _camera.PlaceInitial();
         _physics.Load(Context.IsBrowser, _volume);
         _renderer.Load(Context.IsBrowser);
-        _octree.Load(_volume, _camera.Position);
+        _octree.Load(_volume, _camera.Position, _materials);
         Context.Log.Info($"MarchingCubes ready (browser={Context.IsBrowser}, tris={_octree.TriangleCount})");
     }
 
@@ -105,7 +106,7 @@ public sealed class MarchingCubesGame : GameBase
             ApplyHistory(_editing.History.Redo(_volume));
 
         Ray aim = AimRay(width, height, captured);
-        SampleAabb? edited = _editing.Apply(_volume, aim, _camera.Mode, captured, overUi, deltaTime);
+        SampleAabb? edited = _editing.Apply(_volume, _materials, aim, _camera.Mode, captured, overUi, deltaTime);
         if (edited is SampleAabb box)
             MarkEdited(box);
         if (_editing.ConsumeExplode())
@@ -212,7 +213,7 @@ public sealed class MarchingCubesGame : GameBase
     {
         try
         {
-            MapFile.Save(_volume);
+            MapFile.Save(_volume, _materials);
             _settings.Notice = "Saved";
             Context.Log.Info($"Saved map {MapFile.DefaultPath}");
         }
@@ -227,7 +228,7 @@ public sealed class MarchingCubesGame : GameBase
     {
         try
         {
-            if (!MapFile.TryLoad(_volume))
+            if (!MapFile.TryLoad(_volume, _materials))
             {
                 _settings.Notice = "No map";
                 return;

@@ -9,4 +9,5 @@ public enum SculptTool
     Sphere = 4,
     Box = 5,
     Hemisphere = 6,
+    Paint = 7,
 }

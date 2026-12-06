@@ -19,6 +19,7 @@ public sealed class OctreeFeature : IDisposable
     readonly List<(NodeKey Key, float Score)> _order = new();
 
     DensityVolume? _volume;
+    MaterialField? _materials;
     float _meshedSkirt = float.NaN;
 
     public OctreeParams Params { get; set; } = OctreeParams.Default;
@@ -27,9 +28,10 @@ public sealed class OctreeFeature : IDisposable
     public int QueuedRemesh => _queue.Count;
     public int LastRemeshBudget { get; private set; }
 
-    public void Load(DensityVolume volume, Vector3 camera)
+    public void Load(DensityVolume volume, Vector3 camera, MaterialField? materials = null)
     {
         _volume = volume;
+        _materials = materials;
         _surface.Rebuild(volume);
         Params = Params.Clamp();
         _meshedSkirt = Params.SkirtDepth;
@@ -264,7 +266,8 @@ public sealed class OctreeFeature : IDisposable
                 leaf.Value.Z,
                 leaf.Value.Stride,
                 Params.SkirtDepth,
-                leaf.Value.Skirts);
+                leaf.Value.Skirts,
+                _materials);
 
             if (!_meshes.TryGetValue(key, out GpuMesh? mesh))
             {

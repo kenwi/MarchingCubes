@@ -32,6 +32,7 @@ public sealed class MarchingCubesMesher
     int _vertexCount;
     int _indexCount;
     DensityVolume? _volume;
+    MaterialField? _materials;
 
     public MeshData Polygonize(
         DensityVolume volume,
@@ -40,9 +41,11 @@ public sealed class MarchingCubesMesher
         int originZ,
         int stride,
         float skirtDepth,
-        SkirtMask skirts)
+        SkirtMask skirts,
+        MaterialField? materials = null)
     {
         _volume = volume;
+        _materials = materials;
         _vertexCount = 0;
         _indexCount = 0;
         Array.Fill(_xEdges, -1);
@@ -244,6 +247,25 @@ public sealed class MarchingCubesMesher
                 dirtMask = 1f - rockBlend;
             }
         }
+
+        // Painted surface materials override the height fallback. Dig finds still win.
+        if (findMask < 0.001f && _materials is not null)
+        {
+            SurfaceMaterial paint = _materials.Sample(position);
+            if (paint != SurfaceMaterial.None)
+            {
+                rockMask = paint == SurfaceMaterial.Rock ? 1f : 0f;
+                dirtMask = paint == SurfaceMaterial.Dirt ? 1f : 0f;
+                grassMask = paint == SurfaceMaterial.Grass ? 1f : 0f;
+                color = paint switch
+                {
+                    SurfaceMaterial.Rock => rock,
+                    SurfaceMaterial.Dirt => soil,
+                    _ => grass,
+                };
+            }
+        }
+
         int c = v * 4;
         _colors[c] = (byte)(color.X * 255f);
         _colors[c + 1] = (byte)(color.Y * 255f);

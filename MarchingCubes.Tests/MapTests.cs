@@ -13,16 +13,18 @@ public class MapTests
         source.FillPlane(40f);
         source.Set(10, 20, 12, -4f);
         DigCounts finds = source.Collected;
+        var materials = new MaterialField();
         string path = Path.Combine(Path.GetTempPath(), $"mcubes-{Guid.NewGuid():N}.mcubes");
 
         try
         {
-            Assert.True(MapFile.Save(source, path));
+            Assert.True(MapFile.Save(source, materials, path));
             source.Set(10, 20, 12, 9f);
 
             var loaded = new DensityVolume();
+            var loadedMaterials = new MaterialField();
             loaded.FillPlane(8f);
-            Assert.True(MapFile.TryLoad(loaded, path));
+            Assert.True(MapFile.TryLoad(loaded, loadedMaterials, path));
             Assert.Equal(-4f, loaded.Get(10, 20, 12));
             Assert.Equal(127f, loaded.Get(4, 30, 6));
             Assert.True(loaded.TryGetGroundHeight(10, 12, out float ground));
@@ -56,11 +58,11 @@ public class MapTests
         string path = Path.Combine(Path.GetTempPath(), $"mcubes-{Guid.NewGuid():N}.mcubes");
         try
         {
-            Assert.True(MapFile.Save(source, path));
+            Assert.True(MapFile.Save(source, new MaterialField(), path));
             var loaded = new DensityVolume();
-            Assert.True(MapFile.TryLoad(loaded, path));
+            Assert.True(MapFile.TryLoad(loaded, new MaterialField(), path));
             Assert.Equal(finds, loaded.Collected);
-            Assert.Equal(3, MapFile.Version);
+            Assert.Equal(4, MapFile.Version);
         }
         finally
         {
@@ -74,16 +76,20 @@ public class MapTests
     {
         var volume = new DensityVolume();
         volume.FillPlane(12f);
+        var materials = new MaterialField();
+        materials.Set(1, 1, 1, SurfaceMaterial.Rock);
         string missing = Path.Combine(Path.GetTempPath(), $"mcubes-{Guid.NewGuid():N}.mcubes");
-        Assert.False(MapFile.TryLoad(volume, missing));
+        Assert.False(MapFile.TryLoad(volume, materials, missing));
         Assert.Equal(127f, volume.Get(3, 4, 5));
+        Assert.Equal(SurfaceMaterial.Rock, materials.Get(1, 1, 1));
 
         string broken = Path.Combine(Path.GetTempPath(), $"mcubes-{Guid.NewGuid():N}.mcubes");
         try
         {
             File.WriteAllBytes(broken, "nope"u8.ToArray());
-            Assert.False(MapFile.TryLoad(volume, broken));
+            Assert.False(MapFile.TryLoad(volume, materials, broken));
             Assert.Equal(127f, volume.Get(3, 4, 5));
+            Assert.Equal(SurfaceMaterial.Rock, materials.Get(1, 1, 1));
         }
         finally
         {

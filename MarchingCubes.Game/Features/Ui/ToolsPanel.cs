@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using MarchingCubes.Features.Editing;
+using MarchingCubes.Features.Terrain;
 using Raylib_cs;
 
 namespace MarchingCubes.Features.Ui;
@@ -9,6 +10,7 @@ public sealed class ToolsPanel
 {
     const int Width = 230;
     const int Margin = 12;
+    const int ToolRows = 8;
 
     int _slider;
 
@@ -51,6 +53,18 @@ public sealed class ToolsPanel
         y += 40;
         PickTool(editing, SculptTool.Hemisphere, y, mouse, pressed);
         y += 40;
+        PickTool(editing, SculptTool.Paint, y, mouse, pressed);
+        y += 40;
+
+        if (editing.Tool == SculptTool.Paint)
+        {
+            PickPaint(editing, SurfaceMaterial.Dirt, y, mouse, pressed);
+            y += 34;
+            PickPaint(editing, SurfaceMaterial.Rock, y, mouse, pressed);
+            y += 34;
+            PickPaint(editing, SurfaceMaterial.Grass, y, mouse, pressed);
+            y += 40;
+        }
 
         var radius = new Rectangle(panel.X + 14, y + 8, panel.Width - 28, 40);
         editing.Radius = UiWidgets.ApplySlider(radius, editing.Radius, 0.5f, 16f, 1, ref _slider, mouse, down);
@@ -64,11 +78,11 @@ public sealed class ToolsPanel
         var chunks = new Rectangle(panel.X + 14, falloff.Y + 52, panel.Width - 28, 40);
         editing.ChunkCount = (int)MathF.Round(UiWidgets.ApplySlider(chunks, editing.ChunkCount, 8f, 96f, 4, ref _slider, mouse, down));
 
-        if (pressed && UiWidgets.Contains(ExplodeRect(panel), mouse))
+        if (pressed && UiWidgets.Contains(ExplodeRect(panel, editing), mouse))
             editing.RequestExplode();
-        if (pressed && UiWidgets.Contains(UndoRect(panel), mouse) && editing.History.CanUndo)
+        if (pressed && UiWidgets.Contains(UndoRect(panel, editing), mouse) && editing.History.CanUndo)
             editing.RequestUndo();
-        if (pressed && UiWidgets.Contains(RedoRect(panel), mouse) && editing.History.CanRedo)
+        if (pressed && UiWidgets.Contains(RedoRect(panel, editing), mouse) && editing.History.CanRedo)
             editing.RequestRedo();
 
         CapturesPointer = UiWidgets.Contains(panel, mouse) || _slider != 0;
@@ -95,6 +109,15 @@ public sealed class ToolsPanel
         DrawTool(editing, SculptTool.Sphere, "Sphere  5", ref y);
         DrawTool(editing, SculptTool.Box, "Box  6", ref y);
         DrawTool(editing, SculptTool.Hemisphere, "Hemisphere  7", ref y);
+        DrawTool(editing, SculptTool.Paint, "Paint  8", ref y);
+
+        if (editing.Tool == SculptTool.Paint)
+        {
+            DrawPaint(editing, SurfaceMaterial.Dirt, "Dirt", ref y);
+            DrawPaint(editing, SurfaceMaterial.Rock, "Rock", ref y);
+            DrawPaint(editing, SurfaceMaterial.Grass, "Grass", ref y);
+            y += 6;
+        }
 
         UiWidgets.DrawSlider(
             new Rectangle(panel.X + 14, y + 8, panel.Width - 28, 40),
@@ -117,13 +140,15 @@ public sealed class ToolsPanel
         Raylib.DrawText(brush, (int)panel.X + 14, (int)(y + 216), 16, UiWidgets.Muted);
         if (editing.Tool == SculptTool.Hemisphere)
             Raylib.DrawText("Click adds   G explodes all", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Text);
+        else if (editing.Tool == SculptTool.Paint)
+            Raylib.DrawText("Paint look   T cycles", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Text);
         else if (Brush.IsInstant(editing.Tool))
             Raylib.DrawText("Click adds   Shift carves", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Text);
         else
             Raylib.DrawText("Ctrl+Z undo   Ctrl+Y redo", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Muted);
-        UiWidgets.Button(ExplodeRect(panel), "Explode  G", editing.Planted.Count > 0, default, false);
-        UiWidgets.Button(UndoRect(panel), "Undo  Ctrl+Z", editing.History.CanUndo, default, false);
-        UiWidgets.Button(RedoRect(panel), "Redo  Ctrl+Y", editing.History.CanRedo, default, false);
+        UiWidgets.Button(ExplodeRect(panel, editing), "Explode  G", editing.Planted.Count > 0, default, false);
+        UiWidgets.Button(UndoRect(panel, editing), "Undo  Ctrl+Z", editing.History.CanUndo, default, false);
+        UiWidgets.Button(RedoRect(panel, editing), "Redo  Ctrl+Y", editing.History.CanRedo, default, false);
     }
 
     static void PickTool(EditingFeature editing, SculptTool tool, float y, Vector2 mouse, bool pressed)
@@ -133,6 +158,13 @@ public sealed class ToolsPanel
             editing.Tool = tool;
     }
 
+    static void PickPaint(EditingFeature editing, SurfaceMaterial material, float y, Vector2 mouse, bool pressed)
+    {
+        var rect = new Rectangle(Margin + 28, y, Width - 56, 28);
+        if (pressed && UiWidgets.Contains(rect, mouse))
+            editing.PaintMaterial = material;
+    }
+
     static void DrawTool(EditingFeature editing, SculptTool tool, string label, ref float y)
     {
         var rect = new Rectangle(Margin + 14, y, Width - 28, 34);
@@ -140,24 +172,34 @@ public sealed class ToolsPanel
         y += 40;
     }
 
-    static Rectangle ToggleRect() => new(Margin, Margin, 92, 28);
-    static Rectangle PanelRect() => new(Margin, Margin, Width, 780);
-
-    static Rectangle ExplodeRect(Rectangle panel)
+    static void DrawPaint(EditingFeature editing, SurfaceMaterial material, string label, ref float y)
     {
-        float tools = panel.Y + 44 + 40 * 7;
+        var rect = new Rectangle(Margin + 28, y, Width - 56, 28);
+        UiWidgets.Button(rect, label, editing.PaintMaterial == material, default, false);
+        y += 34;
+    }
+
+    static Rectangle ToggleRect() => new(Margin, Margin, 92, 28);
+    static Rectangle PanelRect() => new(Margin, Margin, Width, 920);
+
+    static float PaintExtra(EditingFeature editing) =>
+        editing.Tool == SculptTool.Paint ? 34f * 3f + 6f : 0f;
+
+    static Rectangle ExplodeRect(Rectangle panel, EditingFeature editing)
+    {
+        float tools = panel.Y + 44 + 40 * ToolRows + PaintExtra(editing);
         return new Rectangle(panel.X + 14, tools + 260, panel.Width - 28, 34);
     }
 
-    static Rectangle UndoRect(Rectangle panel)
+    static Rectangle UndoRect(Rectangle panel, EditingFeature editing)
     {
-        Rectangle explode = ExplodeRect(panel);
+        Rectangle explode = ExplodeRect(panel, editing);
         return new Rectangle(explode.X, explode.Y + 42, explode.Width, 34);
     }
 
-    static Rectangle RedoRect(Rectangle panel)
+    static Rectangle RedoRect(Rectangle panel, EditingFeature editing)
     {
-        Rectangle undo = UndoRect(panel);
+        Rectangle undo = UndoRect(panel, editing);
         return new Rectangle(undo.X, undo.Y + 42, undo.Width, 34);
     }
 }
