@@ -66,6 +66,10 @@ public sealed class ToolsPanel
 
         if (pressed && UiWidgets.Contains(ExplodeRect(panel), mouse))
             editing.RequestExplode();
+        if (pressed && UiWidgets.Contains(UndoRect(panel), mouse) && editing.History.CanUndo)
+            editing.RequestUndo();
+        if (pressed && UiWidgets.Contains(RedoRect(panel), mouse) && editing.History.CanRedo)
+            editing.RequestRedo();
 
         CapturesPointer = UiWidgets.Contains(panel, mouse) || _slider != 0;
     }
@@ -115,7 +119,11 @@ public sealed class ToolsPanel
             Raylib.DrawText("Click adds   G explodes all", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Text);
         else if (Brush.IsInstant(editing.Tool))
             Raylib.DrawText("Click adds   Shift carves", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Text);
+        else
+            Raylib.DrawText("Ctrl+Z undo   Ctrl+Y redo", (int)panel.X + 14, (int)(y + 236), 16, UiWidgets.Muted);
         UiWidgets.Button(ExplodeRect(panel), "Explode  G", editing.Planted.Count > 0, default, false);
+        UiWidgets.Button(UndoRect(panel), "Undo  Ctrl+Z", editing.History.CanUndo, default, false);
+        UiWidgets.Button(RedoRect(panel), "Redo  Ctrl+Y", editing.History.CanRedo, default, false);
     }
 
     static void PickTool(EditingFeature editing, SculptTool tool, float y, Vector2 mouse, bool pressed)
@@ -133,11 +141,23 @@ public sealed class ToolsPanel
     }
 
     static Rectangle ToggleRect() => new(Margin, Margin, 92, 28);
-    static Rectangle PanelRect() => new(Margin, Margin, Width, 700);
+    static Rectangle PanelRect() => new(Margin, Margin, Width, 780);
 
     static Rectangle ExplodeRect(Rectangle panel)
     {
         float tools = panel.Y + 44 + 40 * 7;
         return new Rectangle(panel.X + 14, tools + 260, panel.Width - 28, 34);
+    }
+
+    static Rectangle UndoRect(Rectangle panel)
+    {
+        Rectangle explode = ExplodeRect(panel);
+        return new Rectangle(explode.X, explode.Y + 42, explode.Width, 34);
+    }
+
+    static Rectangle RedoRect(Rectangle panel)
+    {
+        Rectangle undo = UndoRect(panel);
+        return new Rectangle(undo.X, undo.Y + 42, undo.Width, 34);
     }
 }

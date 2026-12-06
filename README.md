@@ -38,6 +38,7 @@ The desktop host opens a 1280x720 window. The web host prints its URL when the d
 | `-` `=` | Brush strength |
 | 1-4 | Add, Subtract, Smooth, Flatten |
 | 5, 6 | Sphere and box. Click adds, Shift+click carves |
+| Ctrl+Z, Ctrl+Y | Undo and redo the last density stroke, stamp, or blast |
 | L | Toggle the headlamp on the active camera |
 | O | Hide the ground and show only gold and silver, with an estimate of each deposit |
 | M | While veins are showing, mesh that ore with marching cubes instead of cubes |
@@ -46,7 +47,7 @@ The desktop host opens a 1280x720 window. The web host prints its URL when the d
 | F | Fullscreen |
 | Escape | Release the pointer, then quit. In fly mode it quits immediately |
 
-The Tools panel holds the brush. The Settings panel holds the camera, octree LOD, skirt depth, sun elevation, and mesh view. The marker for the gradual brushes is painted on the surface. Sphere and box draw as 3D wireframes.
+The Tools panel holds the brush plus Undo / Redo. The Settings panel holds the camera, octree LOD, skirt depth, sun elevation, and mesh view. The marker for the gradual brushes is painted on the surface. Sphere and box draw as 3D wireframes. Density undo is stroke-scoped: one gradual brush drag, one stamp, or one blast is a single history step, and gold / silver counters roll back with it.
 
 ## How it is built
 
